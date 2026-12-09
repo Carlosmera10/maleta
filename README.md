@@ -7,7 +7,8 @@ En Chrome (Android): menú ⋮ → *Añadir a pantalla de inicio* / *Instalar ap
 
 ## Qué hace
 - **Inicio en rejilla**: las categorías en mosaico con su anillo de progreso; tocas una y entras solo en ella (el botón atrás del móvil vuelve).
-- Dentro de una categoría, toca un artículo para meterlo o sacarlo. **Desliza → para meterlo y ← para «esta vez no lo llevo»** (no cuenta en el progreso).
+- Dentro de una categoría, los artículos se ven **en rejilla** (3 por fila). Toca para meterlo o sacarlo; **mantén pulsado para «esta vez no lo llevo»** (no cuenta en el progreso).
+- En ⋯ › Ajustes puedes cambiar a **vista de lista**, donde se desliza → para meter y ← para «no lo llevo».
 - **Ocultar lo que ya está en la maleta** (activado por defecto, en ⋯ › Ajustes): la lista se acorta sola y las categorías completas se recogen abajo.
 - **Cabecera compacta**: al bajar se reduce a una barra fina con el porcentaje.
 - Botones para saltar a la categoría anterior o siguiente.

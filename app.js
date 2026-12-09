@@ -11,7 +11,7 @@ const EMOJIS = ("🧳 🎒 👕 👔 👚 🎽 👖 🩳 🩲 🩱 👙 🧦 �
   "🏠 🅿️ 🥪 🥤 🍽️ 🗑️ 🔥 🚿 ⚡ ♨️ 📶 🪟 🐦 🚕 ⛽ 🧊 ⭐ ❤️ ✅ 📌").split(" ");
 
 let datos;
-let ui = { ocultar: true };
+let ui = { ocultar: true, articulos: "rejilla" };   // articulos: "rejilla" | "lista"
 let vista = null;        // null = inicio (rejilla); si no, id de la categoría abierta
 let editando = false;
 let verOcultos = false;  // «Mostrar» dentro de una categoría (solo mientras estás en ella)
@@ -131,7 +131,7 @@ function pintarCabecera() {
   const t = cuenta(todos());
   const pct = t.n ? Math.round(t.d / t.n * 100) : 0;
   const editBtn = `<button class="icon-btn" data-a="editar" aria-pressed="${editando}" aria-label="Añadir y editar">✏️</button>`;
-  const banner = editando ? `<div class="edit-banner grande">${vista ? "Toca un artículo para cambiarlo; ↑ ↓ para ordenar." : "Toca una categoría para cambiarla; ◀ ▶ para ordenar."}</div>` : "";
+  const banner = editando ? `<div class="edit-banner grande">${vista ? `Toca un artículo para cambiarlo; ${ui.articulos === "lista" ? "↑ ↓" : "◀ ▶"} para ordenar.` : "Toca una categoría para cambiarla; ◀ ▶ para ordenar."}</div>` : "";
   let html;
   if (!vista) {
     const sub = t.n === 0 ? "Añade cosas con ✏️" : t.d === 0 ? "¡Empieza a llenarla!" : t.falta === 0 ? "¡Maleta lista! 🎉" :
@@ -191,6 +191,22 @@ function pintarInicio() {
   vacio.innerHTML = "<b>🧳</b>La maleta no tiene categorías. Pulsa ✏️ para crear una.";
 }
 
+function celdaItem(it, primero, ultimo) {
+  return `
+    <li class="celda" data-i="${it.id}">
+      <div class="item card${it.dentro ? " dentro" : ""}${it.omitido ? " omitido" : ""}${it.importante ? " imp" : ""}" data-a="item">
+        ${it.importante ? '<span class="c-star">⭐</span>' : ""}
+        <span class="c-check">${it.dentro ? "✓" : it.omitido ? "🚫" : ""}</span>
+        <span class="c-ico">${esc(it.icono || "📦")}</span>
+        <span class="c-name">${esc(it.nombre)}</span>
+        ${it.omitido ? '<span class="c-note">No lo llevo</span>' : it.nota ? `<span class="c-note">${esc(it.nota)}</span>` : ""}
+        <span class="mover">
+          <button class="mv" data-a="itUp" aria-label="Mover antes" ${primero ? "disabled" : ""}>◀</button>
+          <button class="mv" data-a="itDown" aria-label="Mover después" ${ultimo ? "disabled" : ""}>▶</button></span>
+      </div>
+    </li>`;
+}
+
 function filaItem(it, primero, ultimo) {
   return `
     <li class="wrap${it.grupo ? " en-grupo" : ""}" data-i="${it.id}">
@@ -215,7 +231,9 @@ function pintarCategoria(c) {
   const ocultos = c.items.length - lista.length;
   const secciones = [{ g: null, items: c.items.filter(i => !i.grupo || !c.grupos.some(g => g.id === i.grupo)) }]
     .concat(c.grupos.map(g => ({ g, items: c.items.filter(i => i.grupo === g.id) })));
-  let html = `<div class="panel" style="--c:${c.color}"><ul class="items">`;
+  const rej = ui.articulos !== "lista";
+  const pinta = rej ? celdaItem : filaItem;
+  let html = `<div class="panel${rej ? " panel-rejilla" : ""}" style="--c:${c.color}"><ul class="items${rej ? " rejilla-items" : ""}">`;
   secciones.forEach(({ g, items }) => {
     const vis = items.filter(visible);
     if (g) {
@@ -227,8 +245,8 @@ function pintarCategoria(c) {
         ${editando ? '<span class="g-edit">✏️</span>' : '<span class="g-chev">▼</span>'}</li>`;
       if (cerrado) return;
     }
-    html += vis.map((it, ii) => filaItem(it, ii === 0, ii === vis.length - 1)).join("");
-    if (g && editando) html += `<li><button class="add-item add-grupo" data-a="addItem" data-g="${g.id}">＋ Añadir a ${esc(g.nombre)}</button></li>`;
+    html += vis.map((it, ii) => pinta(it, ii === 0, ii === vis.length - 1)).join("");
+    if (g && editando) html += `<li class="ancho"><button class="add-item add-grupo" data-a="addItem" data-g="${g.id}">＋ Añadir a ${esc(g.nombre)}</button></li>`;
   });
   html += `</ul>`;
   if (!lista.length) html += c.items.length
@@ -242,7 +260,7 @@ function pintarCategoria(c) {
   }
   html += `<button class="add-item" data-a="addItem">＋ Añadir a ${esc(c.nombre)}</button>
     <button class="add-item" data-a="nuevoGrupo">📁 Nueva subcategoría</button></div>`;
-  if (!editando && lista.length) html += `<p class="pista">Toca para meter · desliza → para meter, ← para «no lo llevo»</p>`;
+  if (!editando && lista.length) html += `<p class="pista">${rej ? "Toca para meter · mantén pulsado para «no lo llevo»" : "Toca para meter · desliza → para meter, ← para «no lo llevo»"}</p>`;
   // Saltar a la categoría anterior / siguiente sin volver al inicio
   const i = datos.categorias.indexOf(c), ant = datos.categorias[i - 1], sig = datos.categorias[i + 1];
   html += `<div class="sig">
@@ -328,8 +346,30 @@ $("#lista").addEventListener("click", e => {
 // ---------- 10 · Deslizar: → a la maleta, ← no lo llevo ----------
 let sw = null;
 const UMBRAL = 80;
+// En rejilla: mantener pulsado = «no lo llevo»
+let pulsado = null;
 $("#lista").addEventListener("pointerdown", e => {
-  if (editando || !vista) return;
+  if (editando || !vista || ui.articulos === "lista") return;
+  const card = e.target.closest(".card"); if (!card) return;
+  const x = e.clientX, y = e.clientY;
+  card.classList.add("pulsando");
+  const t = setTimeout(() => {
+    card.classList.remove("pulsando"); pulsado = null;
+    tragarClick = true; setTimeout(() => tragarClick = false, 600);
+    const c = cat(vista), it = c.items.find(i => i.id === card.closest("[data-i]").dataset.i);
+    if (navigator.vibrate) navigator.vibrate(30);
+    cambiar(c, it, "omitido");
+  }, 550);
+  pulsado = { t, card, x, y };
+});
+const soltar = () => { if (pulsado) { clearTimeout(pulsado.t); pulsado.card.classList.remove("pulsando"); pulsado = null; } };
+$("#lista").addEventListener("pointermove", e => { if (pulsado && Math.hypot(e.clientX - pulsado.x, e.clientY - pulsado.y) > 10) soltar(); });
+$("#lista").addEventListener("pointerup", soltar);
+$("#lista").addEventListener("pointercancel", soltar);
+$("#lista").addEventListener("contextmenu", e => { if (e.target.closest(".card")) e.preventDefault(); });
+
+$("#lista").addEventListener("pointerdown", e => {
+  if (editando || !vista || ui.articulos !== "lista") return;
   const item = e.target.closest(".item"); if (!item) return;
   sw = { item, bg: item.previousElementSibling, x: e.clientX, y: e.clientY, dx: 0, activo: false, id: e.pointerId };
 });
@@ -571,8 +611,14 @@ function ajustes() {
   abrir(`<h2>⚙️ Ajustes</h2>
     <label class="toggle"><span>Ocultar lo que ya está en la maleta<br><small style="font-weight:400;color:var(--muted)">También lo que marcas como «no lo llevo» y las categorías completas</small></span>
       <input type="checkbox" name="ocultar" ${ui.ocultar ? "checked" : ""}></label>
+    <label class="campo">Ver los artículos en
+      <select name="articulos">
+        <option value="rejilla" ${ui.articulos !== "lista" ? "selected" : ""}>Rejilla (caben más; mantén pulsado para «no lo llevo»)</option>
+        <option value="lista" ${ui.articulos === "lista" ? "selected" : ""}>Lista (desliza para meter o «no lo llevo»)</option>
+      </select></label>
     <button type="button" class="btn" data-x>Cerrar</button>`, f => {
     f.ocultar.onchange = () => { ui.ocultar = f.ocultar.checked; guardarUi(); pintar(); };
+    f.articulos.onchange = () => { ui.articulos = f.articulos.value; guardarUi(); pintar(); };
     f.querySelector("[data-x]").onclick = cerrar;
   });
 }
