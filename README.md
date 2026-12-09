@@ -6,11 +6,14 @@ App para el móvil que lleva la lista del equipaje y deja ir marcando lo que ya 
 En Chrome (Android): menú ⋮ → *Añadir a pantalla de inicio* / *Instalar app*. En Safari (iPhone): Compartir → *Añadir a pantalla de inicio*.
 
 ## Qué hace
-- Categorías con icono, color, contador y barra de progreso (Ropa, Aseo, Electrónica, Documentos, Otros, Playa y piscina, Koko, Antes de salir).
-- Toca un artículo para meterlo o sacarlo de la maleta. Filtros: Todo · Pendiente · En la maleta.
-- **🔄 Reiniciar** deja todo pendiente sin borrar la lista (con opción de deshacer).
-- Menú ⋯ de cada categoría: meter todo, sacar todo, añadir, renombrar.
-- **✏️ Modo edición**: añadir, editar, borrar, mover entre categorías y ordenar (↑ ↓) artículos y categorías, elegir icono y marcar como ⭐ importante.
+- **Inicio en rejilla**: las categorías en mosaico con su anillo de progreso; tocas una y entras solo en ella (el botón atrás del móvil vuelve).
+- Dentro de una categoría, toca un artículo para meterlo o sacarlo. **Desliza → para meterlo y ← para «esta vez no lo llevo»** (no cuenta en el progreso).
+- **Ocultar lo que ya está en la maleta** (activado por defecto): la lista se acorta sola y las categorías completas se recogen abajo.
+- **Cabecera compacta**: al bajar se reduce a una barra fina con el porcentaje.
+- Botones para saltar a la categoría anterior o siguiente.
+- **🔄 Reiniciar** deja todo pendiente (también lo descartado) sin borrar la lista, con opción de deshacer.
+- Menú ⋯ de cada categoría: meter todo, sacar todo, recuperar lo descartado, añadir, renombrar.
+- **✏️ Modo edición**: añadir, editar, borrar, mover entre categorías y ordenar artículos (↑ ↓) y categorías (◀ ▶), elegir icono y marcar como ⭐ importante.
 - Menú ⋯ general: copia de seguridad (guardar/cargar JSON) y restaurar la lista original.
 - Funciona sin conexión. Los datos se guardan solo en el móvil (localStorage).
 

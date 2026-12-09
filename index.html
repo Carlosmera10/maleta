@@ -14,36 +14,8 @@
 <link rel="stylesheet" href="estilos.css">
 </head>
 <body>
-<header class="top">
-  <div class="top-row">
-    <h1><span class="logo">🧳</span> Mi maleta</h1>
-    <div class="top-actions">
-      <button id="btnEditar" class="icon-btn" aria-pressed="false" title="Añadir y editar">✏️</button>
-      <button id="btnMenu" class="icon-btn" title="Más opciones">⋯</button>
-    </div>
-  </div>
-  <div class="total">
-    <div class="ring" id="ring"><span id="pct">0%</span></div>
-    <div class="total-txt">
-      <strong id="totalTxt">0 de 0 en la maleta</strong>
-      <span id="totalSub">¡Empieza a llenarla!</span>
-    </div>
-    <button id="btnReiniciar" class="reset-btn">🔄 Reiniciar</button>
-  </div>
-  <nav class="filtros" role="tablist">
-    <button data-f="todo" class="on">Todo</button>
-    <button data-f="pend">Pendiente</button>
-    <button data-f="dentro">En la maleta</button>
-  </nav>
-  <div id="editBanner" class="edit-banner" hidden>Modo edición: toca un artículo para cambiarlo, usa ↑ ↓ para ordenar.</div>
-</header>
-
+<header class="top" id="top"></header>
 <main id="lista"></main>
-
-<div id="nuevaCat" class="nueva-cat" hidden>
-  <button id="btnNuevaCat" class="big-add">＋ Nueva categoría</button>
-</div>
-
 <div id="vacio" class="vacio" hidden></div>
 
 <dialog id="hoja" class="hoja"><form method="dialog" id="hojaForm"></form></dialog>

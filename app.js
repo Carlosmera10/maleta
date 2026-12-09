@@ -1,5 +1,6 @@
 // Mi maleta: todo se guarda en este móvil (localStorage).
 const CLAVE = "equipaje_v1";
+const CLAVE_UI = "equipaje_ui";
 const COLORES = ["#0ea5e9", "#a855f7", "#f97316", "#ef4444", "#22c55e", "#eab308", "#14b8a6", "#ec4899", "#6366f1", "#84cc16"];
 const EMOJIS = ("🧳 🎒 👕 👔 👚 🎽 👖 🩳 🩲 🩱 👙 🧦 🧥 🧶 🥼 🤵 👗 😴 🧢 👒 🎩 🧣 🧤 🕶️ 👓 👟 🥾 🥿 👞 👠 🩴 🐊 🎗️ " +
   "🪥 🦷 🧴 🧼 🧽 🪒 🪮 💈 ✂️ 💄 🌸 🧻 🩹 💊 🤢 🌡️ 😬 " +
@@ -10,7 +11,8 @@ const EMOJIS = ("🧳 🎒 👕 👔 👚 🎽 👖 🩳 🩲 🩱 👙 🧦 �
   "🏠 🅿️ 🥪 🥤 🍽️ 🗑️ 🔥 🚿 ⚡ ♨️ 📶 🪟 🐦 🚕 ⛽ 🧊 ⭐ ❤️ ✅ 📌").split(" ");
 
 let datos;
-let filtro = "todo";
+let ui = { ocultar: true };
+let vista = null;        // null = inicio (rejilla); si no, id de la categoría abierta
 let editando = false;
 let deshacer = null;
 
@@ -22,12 +24,13 @@ function desdeOriginal() {
   return {
     version: 1,
     categorias: LISTA_ORIGINAL.map(([icono, nombre, items], i) => ({
-      id: uid(), icono, nombre, color: COLORES[i % COLORES.length], cerrada: false,
-      items: items.map(([ic, n, imp, nota]) => ({ id: uid(), icono: ic, nombre: n, importante: !!imp, nota: nota || "", dentro: false }))
+      id: uid(), icono, nombre, color: COLORES[i % COLORES.length],
+      items: items.map(([ic, n, imp, nota]) => ({ id: uid(), icono: ic, nombre: n, importante: !!imp, nota: nota || "", dentro: false, omitido: false }))
     }))
   };
 }
 function cargar() {
+  try { const u = JSON.parse(localStorage.getItem(CLAVE_UI)); if (u) ui = { ...ui, ...u }; } catch (e) {}
   try {
     const d = JSON.parse(localStorage.getItem(CLAVE));
     if (d && Array.isArray(d.categorias)) return d;
@@ -35,124 +38,279 @@ function cargar() {
   return desdeOriginal();
 }
 function guardar() { localStorage.setItem(CLAVE, JSON.stringify(datos)); }
+function guardarUi() { localStorage.setItem(CLAVE_UI, JSON.stringify(ui)); }
 const copia = () => JSON.parse(JSON.stringify(datos));
+
+// Cuentas: lo marcado como «no lo llevo» no cuenta.
+function cuenta(items) {
+  const activos = items.filter(i => !i.omitido);
+  const dentro = activos.filter(i => i.dentro).length;
+  return { n: activos.length, d: dentro, omit: items.length - activos.length, falta: activos.length - dentro };
+}
+const todos = () => datos.categorias.flatMap(c => c.items);
+const todoDentro = () => { const t = cuenta(todos()); return t.n > 0 && t.falta === 0; };
+const cat = id => datos.categorias.find(c => c.id === id);
+
+// ---------- Navegación (el botón atrás del móvil vuelve al inicio) ----------
+function abrirCategoria(id) {
+  if (vista === id) return;
+  vista = id;
+  history.pushState({ cat: id }, "", "#" + id);
+  window.scrollTo(0, 0);
+  pintar();
+}
+function volver() {
+  if (history.state && history.state.cat) history.back();
+  else { vista = null; history.replaceState(null, "", location.pathname); pintar(); }
+}
+window.addEventListener("popstate", e => {
+  vista = e.state && e.state.cat && cat(e.state.cat) ? e.state.cat : null;
+  if ($("#hoja").open) $("#hoja").close();
+  window.scrollTo(0, 0);
+  pintar();
+});
+
+// ---------- 5 · Cabecera compacta ----------
+let compacto = false;
+window.addEventListener("scroll", () => {
+  const y = window.scrollY;
+  const nuevo = compacto ? y > 20 : y > 90;   // margen para que no parpadee
+  if (nuevo !== compacto) { compacto = nuevo; document.body.classList.toggle("compacto", compacto); }
+}, { passive: true });
 
 // ---------- Pintar ----------
 function pintar() {
-  const todos = datos.categorias.flatMap(c => c.items);
-  const total = todos.length, dentro = todos.filter(i => i.dentro).length;
-  const pct = total ? Math.round(dentro / total * 100) : 0;
-  $("#ring").style.setProperty("--p", pct);
-  $("#pct").textContent = pct + "%";
-  $("#totalTxt").textContent = `${dentro} de ${total} en la maleta`;
-  $("#totalSub").textContent = total === 0 ? "Añade cosas con ✏️" : dentro === 0 ? "¡Empieza a llenarla!" :
-    dentro === total ? "¡Maleta lista! 🎉" : `Faltan ${total - dentro}`;
-
+  if (vista && !cat(vista)) vista = null;
   document.body.classList.toggle("editing", editando);
-  $("#btnEditar").setAttribute("aria-pressed", editando);
-  $("#editBanner").hidden = !editando;
-  $("#nuevaCat").hidden = !editando;
+  pintarCabecera();
+  if (vista) pintarCategoria(cat(vista)); else pintarInicio();
+}
 
-  let html = "", visibles = 0;
-  datos.categorias.forEach((c, ci) => {
-    const n = c.items.length, d = c.items.filter(i => i.dentro).length;
-    let items = c.items;
-    if (!editando && filtro === "pend") items = items.filter(i => !i.dentro);
-    if (!editando && filtro === "dentro") items = items.filter(i => i.dentro);
-    if (!editando && filtro !== "todo" && items.length === 0) return;
-    visibles++;
-    const cerrada = c.cerrada && !editando;
-    html += `<section class="cat${cerrada ? " closed" : ""}${n && d === n ? " cat-done" : ""}" style="--c:${c.color}" data-c="${c.id}">
-      <div class="cat-head">
-        <button class="cat-ico" data-a="toggleCat">${esc(c.icono)}</button>
-        <button class="cat-info" data-a="toggleCat" style="text-align:left">
-          <div class="cat-name">${esc(c.nombre)}${n && d === n ? " ✅" : ""}</div>
-          <div class="cat-count">${d} de ${n}</div>
-          <div class="bar"><i style="width:${n ? d / n * 100 : 0}%"></i></div>
-        </button>
-        ${editando ? `<span class="mover">
-            <button class="mv" data-a="catUp" ${ci === 0 ? "disabled" : ""}>↑</button>
-            <button class="mv" data-a="catDown" ${ci === datos.categorias.length - 1 ? "disabled" : ""}>↓</button></span>`
-          : `<span class="chev" data-a="toggleCat">▼</span>`}
-        <button class="cat-more" data-a="catMenu" title="Opciones de la categoría">⋯</button>
+function pintarCabecera() {
+  const t = cuenta(todos());
+  const pct = t.n ? Math.round(t.d / t.n * 100) : 0;
+  const editBtn = `<button class="icon-btn" data-a="editar" aria-pressed="${editando}" aria-label="Añadir y editar">✏️</button>`;
+  const ocultar = `<button class="ocultar grande" data-a="ocultar" aria-pressed="${ui.ocultar}">
+      Ocultar lo que ya está en la maleta<span class="switch"></span></button>`;
+  const banner = editando ? `<div class="edit-banner grande">${vista ? "Toca un artículo para cambiarlo; ↑ ↓ para ordenar." : "Toca una categoría para cambiarla; ◀ ▶ para ordenar."}</div>` : "";
+  let html;
+  if (!vista) {
+    const sub = t.n === 0 ? "Añade cosas con ✏️" : t.d === 0 ? "¡Empieza a llenarla!" : t.falta === 0 ? "¡Maleta lista! 🎉" :
+      `Faltan ${t.falta}${t.omit ? ` · ${t.omit} no los llevas` : ""}`;
+    html = `<div class="top-row">
+        <h1><span class="logo">🧳</span> Mi maleta <span class="solo-mini" style="font-weight:600;font-size:.85rem;opacity:.9">· ${t.d} de ${t.n}</span></h1>
+        <span class="mini-pct solo-mini">${pct}%</span>
+        ${editBtn}<button class="icon-btn" data-a="menu" aria-label="Más opciones">⋯</button>
       </div>
-      <ul class="items">
-        ${items.map((it, ii) => `<li class="item${it.dentro ? " dentro" : ""}${it.importante ? " imp" : ""}" data-i="${it.id}" data-a="item">
-          <span class="it-ico">${esc(it.icono || "📦")}</span>
-          <span class="it-txt"><div class="it-name">${esc(it.nombre)}${it.importante ? '<span class="star">⭐</span>' : ""}</div>
-            ${it.nota ? `<div class="it-note">${esc(it.nota)}</div>` : ""}</span>
-          <span class="mover">
-            <button class="mv" data-a="itUp" ${ii === 0 ? "disabled" : ""}>↑</button>
-            <button class="mv" data-a="itDown" ${ii === items.length - 1 ? "disabled" : ""}>↓</button></span>
-          <span class="check">${it.dentro ? "✓" : ""}</span>
-        </li>`).join("")}
-      </ul>
-      <button class="add-item" data-a="addItem">＋ Añadir a ${esc(c.nombre)}</button>
-    </section>`;
+      <div class="total grande">
+        <div class="ring" style="background:conic-gradient(#fde047 ${pct}%,rgba(255,255,255,.22) 0)"><span>${pct}%</span></div>
+        <div class="total-txt"><strong>${t.d} de ${t.n} en la maleta</strong><span>${sub}</span></div>
+        <button class="reset-btn" data-a="reiniciar">🔄 Reiniciar</button>
+      </div>
+      <div class="mini-bar solo-mini"><i style="width:${pct}%"></i></div>
+      ${ocultar}${banner}`;
+  } else {
+    const c = cat(vista), k = cuenta(c.items);
+    const p = k.n ? Math.round(k.d / k.n * 100) : 0;
+    html = `<div class="top-row">
+        <button class="icon-btn" data-a="volver" aria-label="Volver a las categorías">←</button>
+        <div class="cat-title"><span class="big">${esc(c.icono)}</span>
+          <div><strong>${esc(c.nombre)}</strong><span>${k.d} de ${k.n}${k.falta ? ` · faltan ${k.falta}` : " · ¡completa!"}${k.omit ? ` · ${k.omit} no` : ""}</span></div></div>
+        ${editBtn}<button class="icon-btn" data-a="catMenu" aria-label="Opciones de la categoría">⋯</button>
+      </div>
+      <div class="mini-bar"><i style="width:${p}%"></i></div>
+      ${ocultar}${banner}`;
+  }
+  $("#top").innerHTML = html;
+}
+
+function pintarInicio() {
+  const cats = datos.categorias;
+  const visibles = [], completas = [];
+  cats.forEach((c, i) => {
+    const k = cuenta(c.items);
+    if (ui.ocultar && !editando && k.n > 0 && k.falta === 0) completas.push(c); else visibles.push([c, i, k]);
   });
+  let html = `<div class="rejilla">` + visibles.map(([c, i, k]) => {
+    const pct = k.n ? Math.round(k.d / k.n * 100) : 0, completa = k.n > 0 && k.falta === 0;
+    return `<button class="tile${completa ? " completa" : ""}" data-c="${c.id}" data-a="abrir"
+        style="--c:${c.color};--rc:${completa ? "var(--done)" : c.color};--p:${pct}">
+      <span class="mvs"><span class="mv" role="button" data-a="catIzq" ${i === 0 ? 'aria-disabled="true" style="opacity:.3"' : ""}>◀</span>
+        <span class="mv" role="button" data-a="catDer" ${i === cats.length - 1 ? 'aria-disabled="true" style="opacity:.3"' : ""}>▶</span></span>
+      <span class="ring"><span>${esc(c.icono)}</span></span>
+      <strong>${esc(c.nombre)}</strong>
+      <small>${k.n === 0 ? "Vacía" : completa ? "✓ Completa" : `${k.d} de ${k.n} · faltan ${k.falta}`}</small>
+    </button>`;
+  }).join("") + `</div>`;
+  if (completas.length) {
+    html += `<div class="completas">✓ Completas:` + completas.map(c =>
+      `<button data-c="${c.id}" data-a="abrir">${esc(c.icono + " " + c.nombre)}</button>`).join("") + `</div>`;
+  }
+  if (editando) html += `<button class="big-add" data-a="nuevaCat">＋ Nueva categoría</button>`;
   $("#lista").innerHTML = html;
   const vacio = $("#vacio");
-  vacio.hidden = visibles > 0;
-  if (!visibles) vacio.innerHTML = datos.categorias.length === 0 ? "<b>🧳</b>La maleta no tiene categorías. Pulsa ✏️ para crear una."
-    : filtro === "pend" ? "<b>🎉</b>¡No falta nada! Todo está en la maleta." : "<b>🫙</b>Todavía no has metido nada.";
+  vacio.hidden = cats.length > 0;
+  vacio.innerHTML = "<b>🧳</b>La maleta no tiene categorías. Pulsa ✏️ para crear una.";
+}
+
+function pintarCategoria(c) {
+  $("#vacio").hidden = true;
+  const ocultando = ui.ocultar && !editando;
+  const lista = ocultando ? c.items.filter(i => !i.dentro && !i.omitido) : c.items;
+  const ocultos = c.items.length - lista.length;
+  let html = `<div class="panel" style="--c:${c.color}"><ul class="items">` + lista.map((it, ii) => `
+    <li class="wrap" data-i="${it.id}">
+      <div class="sw-bg"><span class="l">✓ A la maleta</span><span class="r">No lo llevo 🚫</span></div>
+      <div class="item${it.dentro ? " dentro" : ""}${it.omitido ? " omitido" : ""}${it.importante ? " imp" : ""}" data-a="item">
+        <span class="it-ico">${esc(it.icono || "📦")}</span>
+        <span class="it-txt"><div class="it-name">${esc(it.nombre)}${it.importante ? '<span class="star">⭐</span>' : ""}</div>
+          ${it.omitido ? '<div class="it-note">Esta vez no lo llevo</div>' : it.nota ? `<div class="it-note">${esc(it.nota)}</div>` : ""}</span>
+        <span class="mover">
+          <button class="mv" data-a="itUp" aria-label="Subir" ${ii === 0 ? "disabled" : ""}>↑</button>
+          <button class="mv" data-a="itDown" aria-label="Bajar" ${ii === lista.length - 1 ? "disabled" : ""}>↓</button></span>
+        <span class="check">${it.dentro ? "✓" : it.omitido ? "🚫" : ""}</span>
+      </div>
+    </li>`).join("") + `</ul>`;
+  if (!lista.length) html += c.items.length
+    ? `<div class="cat-lista-vacia"><b>🎉</b>¡Todo listo en ${esc(c.nombre)}!</div>`
+    : `<div class="cat-lista-vacia"><b>🫙</b>Esta categoría está vacía. Pulsa ✏️ para añadir artículos.</div>`;
+  if (ocultando && ocultos) {
+    const k = cuenta(c.items);
+    const partes = [k.d && `${k.d} en la maleta`, k.omit && `${k.omit} que no llevas`].filter(Boolean).join(" y ");
+    html += `<button class="ocultos" data-a="mostrar">👁️ ${partes} (ocultos) · Mostrar</button>`;
+  }
+  html += `<button class="add-item" data-a="addItem">＋ Añadir a ${esc(c.nombre)}</button></div>`;
+  if (!editando && lista.length) html += `<p class="pista">Toca para meter · desliza → para meter, ← para «no lo llevo»</p>`;
+  // Saltar a la categoría anterior / siguiente sin volver al inicio
+  const i = datos.categorias.indexOf(c), ant = datos.categorias[i - 1], sig = datos.categorias[i + 1];
+  html += `<div class="sig">
+    ${ant ? `<button data-a="ir" data-id="${ant.id}">◀ <span>${esc(ant.icono + " " + ant.nombre)}</span></button>` : ""}
+    ${sig ? `<button data-a="ir" data-id="${sig.id}"><span>${esc(sig.icono + " " + sig.nombre)}</span> ▶</button>` : `<button data-a="volver">🧳 <span>Todas las categorías</span></button>`}
+  </div>`;
+  $("#lista").innerHTML = html;
 }
 
 // ---------- Acciones ----------
-const cat = id => datos.categorias.find(c => c.id === id);
 function mover(arr, i, d) { const j = i + d; if (j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; }
 
-$("#lista").addEventListener("click", e => {
+function cambiar(c, it, campo) {
+  const antes = todoDentro();
+  if (campo === "dentro") { it.dentro = !it.dentro; if (it.dentro) it.omitido = false; }
+  else { it.omitido = !it.omitido; if (it.omitido) it.dentro = false; }
+  guardar(); pintar();
+  if (it.dentro) {
+    const li = document.querySelector(`[data-i="${it.id}"] .item`);
+    if (li) li.classList.add("pop");
+    if (navigator.vibrate) navigator.vibrate(15);
+  }
+  const k = cuenta(c.items);
+  if ((it.dentro || it.omitido) && k.n && k.falta === 0 && !todoDentro()) toast(`${c.icono} ${c.nombre} completa`);
+  if (!antes && todoDentro()) fiesta();
+  if (it.omitido) toast(`🚫 «${it.nombre}» no va esta vez`);
+}
+
+$("#top").addEventListener("click", e => {
   const el = e.target.closest("[data-a]"); if (!el) return;
-  const c = cat(el.closest("[data-c]")?.dataset.c);
-  const itId = el.closest("[data-i]")?.dataset.i;
-  const idx = itId ? c.items.findIndex(i => i.id === itId) : -1;
   switch (el.dataset.a) {
-    case "toggleCat": if (!editando) { c.cerrada = !c.cerrada; guardar(); pintar(); } else editarCategoria(c); break;
-    case "catMenu": menuCategoria(c); break;
-    case "catUp": case "catDown": mover(datos.categorias, datos.categorias.indexOf(c), el.dataset.a === "catUp" ? -1 : 1); guardar(); pintar(); break;
-    case "itUp": case "itDown": e.stopPropagation(); mover(c.items, idx, el.dataset.a === "itUp" ? -1 : 1); guardar(); pintar(); break;
-    case "addItem": editarItem(c, null); break;
-    case "item": {
-      if (editando) { editarItem(c, c.items[idx]); break; }
-      const it = c.items[idx];
-      const antes = todoDentro();
-      it.dentro = !it.dentro; guardar();
-      pintar();
-      if (it.dentro) {
-        const li = document.querySelector(`[data-i="${it.id}"]`);
-        if (li) li.classList.add("pop");
-        if (navigator.vibrate) navigator.vibrate(15);
-        if (c.items.every(i => i.dentro)) toast(`${c.icono} ${c.nombre} completa`);
-        if (!antes && todoDentro()) fiesta();
-      }
-      break;
-    }
+    case "editar": editando = !editando; pintar(); break;
+    case "menu": menuGeneral(); break;
+    case "volver": volver(); break;
+    case "catMenu": menuCategoria(cat(vista)); break;
+    case "ocultar": ui.ocultar = !ui.ocultar; guardarUi(); pintar(); break;
+    case "reiniciar": reiniciar(); break;
   }
 });
-const todoDentro = () => { const t = datos.categorias.flatMap(c => c.items); return t.length > 0 && t.every(i => i.dentro); };
 
-document.querySelectorAll(".filtros button").forEach(b => b.addEventListener("click", () => {
-  filtro = b.dataset.f;
-  document.querySelectorAll(".filtros button").forEach(x => x.classList.toggle("on", x === b));
-  pintar(); window.scrollTo({ top: 0 });
-}));
-$("#btnEditar").addEventListener("click", () => { editando = !editando; pintar(); });
-$("#btnNuevaCat").addEventListener("click", () => editarCategoria(null));
-$("#btnReiniciar").addEventListener("click", () => {
-  confirmar("🔄 Reiniciar la maleta", "Todos los artículos volverán a quedar pendientes. La lista no se borra.", "Reiniciar", () => {
+let tragarClick = false;
+$("#lista").addEventListener("click", e => {
+  if (tragarClick) { tragarClick = false; return; }
+  const el = e.target.closest("[data-a]"); if (!el) return;
+  const a = el.dataset.a;
+  if (!vista) {
+    const c = cat(el.closest("[data-c]")?.dataset.c);
+    if (a === "catIzq" || a === "catDer") {
+      if (el.getAttribute("aria-disabled")) return;
+      mover(datos.categorias, datos.categorias.indexOf(c), a === "catIzq" ? -1 : 1); guardar(); pintar(); return;
+    }
+    if (a === "abrir") { if (editando) editarCategoria(c); else abrirCategoria(c.id); }
+    if (a === "nuevaCat") editarCategoria(null);
+    return;
+  }
+  const c = cat(vista);
+  const itId = el.closest("[data-i]")?.dataset.i;
+  const idx = itId ? c.items.findIndex(i => i.id === itId) : -1;
+  switch (a) {
+    case "itUp": case "itDown": mover(c.items, idx, a === "itUp" ? -1 : 1); guardar(); pintar(); break;
+    case "addItem": editarItem(c, null); break;
+    case "mostrar": ui.ocultar = false; guardarUi(); pintar(); break;
+    case "ir": vista = el.dataset.id; history.replaceState({ cat: vista }, "", "#" + vista); window.scrollTo(0, 0); pintar(); break;
+    case "volver": volver(); break;
+    case "item":
+      if (editando) editarItem(c, c.items[idx]);
+      else cambiar(c, c.items[idx], c.items[idx].omitido ? "omitido" : "dentro");
+      break;
+  }
+});
+
+// ---------- 10 · Deslizar: → a la maleta, ← no lo llevo ----------
+let sw = null;
+const UMBRAL = 80;
+$("#lista").addEventListener("pointerdown", e => {
+  if (editando || !vista) return;
+  const item = e.target.closest(".item"); if (!item) return;
+  sw = { item, bg: item.previousElementSibling, x: e.clientX, y: e.clientY, dx: 0, activo: false, id: e.pointerId };
+});
+$("#lista").addEventListener("pointermove", e => {
+  if (!sw || e.pointerId !== sw.id) return;
+  const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+  if (!sw.activo) {
+    if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; }
+    if (Math.abs(dx) < 12) return;
+    sw.activo = true; sw.item.classList.remove("anim");
+    try { sw.item.setPointerCapture(e.pointerId); } catch (_) {}
+  }
+  sw.dx = dx;
+  sw.item.style.transform = `translateX(${dx}px)`;
+  sw.bg.className = "sw-bg " + (dx > 0 ? "der" : "izq");
+  sw.bg.style.opacity = Math.min(1, Math.abs(dx) / UMBRAL);
+});
+function finSwipe() {
+  if (!sw) return;
+  const s = sw; sw = null;
+  if (!s.activo) return;
+  tragarClick = true; setTimeout(() => tragarClick = false, 350);
+  const id = s.item.closest("[data-i]").dataset.i, c = cat(vista), it = c.items.find(i => i.id === id);
+  s.item.classList.add("anim");
+  if (Math.abs(s.dx) >= UMBRAL) {
+    const der = s.dx > 0;
+    s.item.style.transform = `translateX(${der ? "110%" : "-110%"})`;
+    setTimeout(() => {
+      if (der && !it.dentro) cambiar(c, it, "dentro");
+      else if (!der && !it.omitido) cambiar(c, it, "omitido");
+      else pintar();
+    }, 180);
+  } else {
+    s.item.style.transform = "";
+    setTimeout(() => { s.bg.className = "sw-bg"; s.bg.style.opacity = ""; }, 200);
+  }
+}
+$("#lista").addEventListener("pointerup", finSwipe);
+$("#lista").addEventListener("pointercancel", () => { if (sw && sw.activo) { sw.dx = 0; finSwipe(); } else sw = null; });
+
+function reiniciar() {
+  confirmar("🔄 Reiniciar la maleta", "Todo volverá a quedar pendiente (también lo que marcaste como «no lo llevo»). La lista no se borra.", "Reiniciar", () => {
     guardarDeshacer();
-    datos.categorias.forEach(c => c.items.forEach(i => i.dentro = false));
+    datos.categorias.forEach(c => c.items.forEach(i => { i.dentro = false; i.omitido = false; }));
     guardar(); pintar(); toast("Maleta vacía, lista para el próximo viaje", true);
   });
-});
-$("#btnMenu").addEventListener("click", menuGeneral);
+}
 
 // ---------- Hojas ----------
 const hoja = $("#hoja"), form = $("#hojaForm");
 function abrir(html, alMontar) {
   form.innerHTML = html;
   form.onsubmit = null;
-  hoja.showModal();
+  if (!hoja.open) hoja.showModal();
   alMontar && alMontar(form);
 }
 hoja.addEventListener("click", e => { if (e.target === hoja) hoja.close(); });
@@ -189,7 +347,7 @@ function editarItem(c, it) {
     ${selectorIcono(it?.icono || "📦")}
     <label class="campo">Nota (opcional)<input name="nota" value="${esc(it?.nota || "")}" placeholder="Ej.: hay uno en el apartamento" autocomplete="off"></label>
     <label class="toggle">⭐ Importante, que no se olvide<input type="checkbox" name="imp" ${it?.importante ? "checked" : ""}></label>
-    ${nuevo ? "" : `<label class="campo">Categoría<select name="cat" style="font:inherit;padding:10px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink)">
+    ${nuevo ? "" : `<label class="campo">Categoría<select name="cat">
       ${datos.categorias.map(x => `<option value="${x.id}" ${x.id === c.id ? "selected" : ""}>${esc(x.icono + " " + x.nombre)}</option>`).join("")}</select></label>`}
     <div class="botones">
       ${nuevo ? `<button type="button" class="btn" data-x>Cancelar</button>` : `<button type="button" class="btn peligro" data-del>🗑️ Borrar</button>`}
@@ -205,7 +363,7 @@ function editarItem(c, it) {
       const nombre = f.nombre.value.trim(); if (!nombre) return;
       const val = { nombre, icono: f.icono.value.trim() || "📦", nota: f.nota.value.trim(), importante: f.imp.checked };
       if (nuevo) {
-        c.items.push({ id: uid(), dentro: false, ...val }); guardar(); pintar();
+        c.items.push({ id: uid(), dentro: false, omitido: false, ...val }); guardar(); pintar();
         toast(`${val.icono} ${nombre} añadido`);
         editarItem(c, null); // para seguir añadiendo
       } else {
@@ -231,26 +389,28 @@ function editarCategoria(c) {
     f.querySelector("[data-x]")?.addEventListener("click", cerrar);
     f.querySelector("[data-del]")?.addEventListener("click", () => {
       confirmar(`Borrar ${esc(c.icono + " " + c.nombre)}`, `Se borrará la categoría con sus ${c.items.length} artículos.`, "Borrar", () => {
-        guardarDeshacer(); datos.categorias = datos.categorias.filter(x => x !== c); guardar(); pintar(); toast("Categoría borrada", true);
+        guardarDeshacer(); datos.categorias = datos.categorias.filter(x => x !== c);
+        guardar(); if (vista === c.id) volver(); else pintar(); toast("Categoría borrada", true);
       });
     });
     f.onsubmit = ev => {
       ev.preventDefault();
       const nombre = f.nombre.value.trim(); if (!nombre) return;
       const icono = f.icono.value.trim() || "🗂️";
-      if (nueva) datos.categorias.push({ id: uid(), nombre, icono, color: COLORES[datos.categorias.length % COLORES.length], cerrada: false, items: [] });
+      if (nueva) datos.categorias.push({ id: uid(), nombre, icono, color: COLORES[datos.categorias.length % COLORES.length], items: [] });
       else Object.assign(c, { nombre, icono });
       guardar(); cerrar(); pintar();
-      if (nueva) setTimeout(() => document.querySelector(`[data-c="${datos.categorias.at(-1).id}"]`)?.scrollIntoView({ behavior: "smooth" }), 50);
     };
   });
 }
 
 function menuCategoria(c) {
+  const k = cuenta(c.items);
   abrir(`<h2>${esc(c.icono + " " + c.nombre)}</h2>
     <div class="menu-list">
       <button type="button" data-m="todo"><span>✅</span>Meter todo en la maleta</button>
       <button type="button" data-m="nada"><span>↩️</span>Sacar todo (reiniciar esta categoría)</button>
+      ${k.omit ? `<button type="button" data-m="recuperar"><span>🔁</span>Volver a incluir lo que no llevo (${k.omit})</button>` : ""}
       <button type="button" data-m="add"><span>➕</span>Añadir un artículo</button>
       <button type="button" data-m="edit"><span>✏️</span>Cambiar nombre o icono</button>
     </div>
@@ -258,10 +418,16 @@ function menuCategoria(c) {
     f.querySelector("[data-x]").onclick = cerrar;
     f.querySelectorAll("[data-m]").forEach(b => b.onclick = () => {
       const m = b.dataset.m;
-      if (m === "todo" || m === "nada") {
+      if (m === "todo" || m === "nada" || m === "recuperar") {
         guardarDeshacer(); const antes = todoDentro();
-        c.items.forEach(i => i.dentro = m === "todo"); guardar(); cerrar(); pintar();
+        c.items.forEach(i => {
+          if (m === "todo") { if (!i.omitido) i.dentro = true; }
+          else if (m === "nada") { i.dentro = false; i.omitido = false; }
+          else i.omitido = false;
+        });
+        guardar(); cerrar(); pintar();
         if (m === "todo" && !antes && todoDentro()) fiesta();
+        else toast(m === "todo" ? `${c.icono} ${c.nombre} completa` : m === "nada" ? "Categoría reiniciada" : "Artículos recuperados", true);
       } else if (m === "add") editarItem(c, null);
       else editarCategoria(c);
     });
@@ -271,8 +437,6 @@ function menuCategoria(c) {
 function menuGeneral() {
   abrir(`<h2>🧳 Opciones</h2>
     <div class="menu-list">
-      <button type="button" data-m="plegar"><span>📁</span>Plegar todas las categorías</button>
-      <button type="button" data-m="desplegar"><span>📂</span>Desplegar todas</button>
       <button type="button" data-m="exportar"><span>💾</span>Guardar copia de seguridad</button>
       <button type="button" data-m="importar"><span>📥</span>Cargar copia de seguridad</button>
       <button type="button" data-m="original" class="peligro"><span>♻️</span>Restaurar la lista original</button>
@@ -281,7 +445,6 @@ function menuGeneral() {
     f.querySelector("[data-x]").onclick = cerrar;
     f.querySelectorAll("[data-m]").forEach(b => b.onclick = () => {
       const m = b.dataset.m; cerrar();
-      if (m === "plegar" || m === "desplegar") { datos.categorias.forEach(c => c.cerrada = m === "plegar"); guardar(); pintar(); }
       if (m === "exportar") exportar();
       if (m === "importar") $("#fileImport").click();
       if (m === "original") confirmar("♻️ Restaurar la lista original", "Se perderán los artículos y categorías que hayas añadido o cambiado.", "Restaurar", () => {
@@ -327,4 +490,7 @@ function fiesta() {
 }
 
 datos = cargar();
+// Si se abre con #categoría (p. ej. al recargar), entra en ella.
+const inicial = location.hash.slice(1);
+if (inicial && cat(inicial)) { vista = inicial; history.replaceState(null, "", location.pathname); history.pushState({ cat: inicial }, "", "#" + inicial); }
 pintar();
