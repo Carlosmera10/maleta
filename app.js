@@ -199,7 +199,7 @@ function celdaItem(it, primero, ultimo) {
         <span class="c-check">${it.dentro ? "✓" : it.omitido ? "🚫" : ""}</span>
         <span class="c-ico">${esc(it.icono || "📦")}</span>
         <span class="c-name">${esc(it.nombre)}</span>
-        ${it.omitido ? '<span class="c-note">No lo llevo</span>' : it.nota ? `<span class="c-note">${esc(it.nota)}</span>` : ""}
+        ${it.omitido ? '<span class="c-omit">No lo llevo</span>' : ""}${it.nota ? `<span class="c-note">📝 ${esc(it.nota)}</span>` : ""}
         <span class="mover">
           <button class="mv" data-a="itUp" aria-label="Mover antes" ${primero ? "disabled" : ""}>◀</button>
           <button class="mv" data-a="itDown" aria-label="Mover después" ${ultimo ? "disabled" : ""}>▶</button></span>
@@ -214,7 +214,7 @@ function filaItem(it, primero, ultimo) {
       <div class="item${it.dentro ? " dentro" : ""}${it.omitido ? " omitido" : ""}${it.importante ? " imp" : ""}" data-a="item">
         <span class="it-ico">${esc(it.icono || "📦")}</span>
         <span class="it-txt"><div class="it-name">${esc(it.nombre)}${it.importante ? '<span class="star">⭐</span>' : ""}</div>
-          ${it.omitido ? '<div class="it-note">Esta vez no lo llevo</div>' : it.nota ? `<div class="it-note">${esc(it.nota)}</div>` : ""}</span>
+          ${it.omitido ? '<div class="it-omit">Esta vez no lo llevo</div>' : ""}${it.nota ? `<div class="it-note">📝 ${esc(it.nota)}</div>` : ""}</span>
         <span class="mover">
           <button class="mv" data-a="itUp" aria-label="Subir" ${primero ? "disabled" : ""}>↑</button>
           <button class="mv" data-a="itDown" aria-label="Bajar" ${ultimo ? "disabled" : ""}>↓</button></span>
