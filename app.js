@@ -239,9 +239,10 @@ function pintarCategoria(c) {
     if (g) {
       if (!vis.length && !editando) return;
       const k = cuenta(items), cerrado = g.cerrado && !editando;
-      html += `<li class="grupo${cerrado ? " cerrado" : ""}" data-g="${g.id}" data-a="grupo">
+      const lleno = k.n > 0 && k.falta === 0;
+      html += `<li class="grupo${cerrado ? " cerrado" : ""}${lleno ? " completo" : ""}" data-g="${g.id}" data-a="grupo">
         <span class="g-ico">${esc(g.icono || "📁")}</span>
-        <span class="g-txt"><strong>${esc(g.nombre)}</strong><small>${k.d} de ${k.n}${k.n && !k.falta ? " ✓" : ""}</small></span>
+        <span class="g-txt"><strong>${esc(g.nombre)}</strong><small>${lleno ? `✓ Completa · ${k.d} de ${k.n}` : `${k.d} de ${k.n}`}</small></span>
         ${editando ? '<span class="g-edit">✏️</span>' : '<span class="g-chev">▼</span>'}</li>`;
       if (cerrado) return;
     }
