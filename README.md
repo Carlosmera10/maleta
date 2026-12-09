@@ -13,8 +13,9 @@ En Chrome (Android): menú ⋮ → *Añadir a pantalla de inicio* / *Instalar ap
 - Botones para saltar a la categoría anterior o siguiente.
 - **🔄 Reiniciar** deja todo pendiente (también lo descartado) sin borrar la lista, con opción de deshacer.
 - Menú ⋯ de cada categoría: meter todo, sacar todo, recuperar lo descartado, añadir, renombrar.
+- **Subcategorías** dentro de cada categoría (p. ej. Electrónica › Auriculares › Nico), plegables, como en Workflowy. Se crean desde el ⋯ de la categoría o en modo edición.
 - **✏️ Modo edición**: añadir, editar, borrar, mover entre categorías y ordenar artículos (↑ ↓) y categorías (◀ ▶), elegir icono y marcar como ⭐ importante.
-- Menú ⋯ general: copia de seguridad (guardar/cargar JSON) y restaurar la lista original.
+- Menú ⋯ general: nueva categoría, editar categorías, copia de seguridad (guardar/cargar JSON) y restaurar la lista original.
 - Funciona sin conexión. Los datos se guardan solo en el móvil (localStorage).
 
 ## Archivos

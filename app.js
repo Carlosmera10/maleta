@@ -20,20 +20,56 @@ const $ = s => document.querySelector(s);
 const uid = () => Math.random().toString(36).slice(2, 10);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+// Subcategorías como en Workflowy: [categoría, icono, subcategoría, [[nombre antiguo, nombre nuevo], ...]]
+const AGRUPAR = [
+  ["Aseo", "🪥", "Cepillos de dientes", [["Cepillo de dientes Carlos", "Carlos"], ["Cepillo de dientes Mariola", "Mariola"], ["Cepillo de dientes Nico", "Nico"], ["Cepillo de dientes Carlota", "Carlota"]]],
+  ["Electrónica", "💻", "Chromebooks", [["Chromebook Carlota", "Carlota"], ["Cargador Chromebook Carlota", "Cargador Carlota"], ["Chromebook Nico", "Nico"], ["Cargador Chromebook Nico", "Cargador Nico"]]],
+  ["Electrónica", "🖱️", "Ordenadores con ratón", [["Ordenador Carlos", "Ordenador Carlos"], ["Ratón Carlos", "Ratón Carlos"], ["Ordenador Mariola", "Ordenador Mariola"], ["Ratón Mariola", "Ratón Mariola"]]],
+  ["Electrónica", "🔌", "Cargadores", [["Cargadores de móviles", "Móviles"], ["Cargador del reloj", "Reloj"], ["Cargador de la tablet", "Tablet"], ["Cargador del eBook", "eBook"], ["Cargador del ordenador", "Ordenador"], ["Cargador ordenador Mariola", "Ordenador Mariola"], ["Cargador Nintendo DS", "Nintendo DS"]]],
+  ["Electrónica", "🎧", "Auriculares", [["Auriculares Carlos", "Carlos"], ["Auriculares Mariola", "Mariola"], ["Auriculares Nico", "Nico"], ["Auriculares Carlota", "Carlota"]]],
+  ["Antes de salir", "🔥", "Gas", [["Gas: apagar caldera", "Apagar caldera"], ["Gas: cerrar llave de paso", "Cerrar llave de paso"]]],
+  ["Antes de salir", "🚿", "Agua", [["Agua: cerrar llave de paso", "Cerrar llave de paso"]]],
+  ["Antes de salir", "⚡", "Electricidad", [["Electricidad: desenchufar nevera", "Desenchufar nevera"], ["Electricidad: apagar cuadro eléctrico", "Apagar cuadro eléctrico"]]]
+];
+function agrupar(d) {
+  let n = 0;
+  AGRUPAR.forEach(([cn, icono, nombre, pares]) => {
+    const c = d.categorias.find(x => x.nombre === cn); if (!c) return;
+    const items = pares.map(([viejo, nuevo]) => [c.items.find(i => i.nombre === viejo && !i.grupo), nuevo]).filter(x => x[0]);
+    if (!items.length) return;
+    const g = { id: uid(), nombre, icono };
+    c.grupos.push(g); n++;
+    items.forEach(([it, nuevo]) => { it.grupo = g.id; it.nombre = nuevo; });
+  });
+  return n;
+}
+function normalizar(d) {
+  let n = 0;
+  d.categorias.forEach(c => { c.grupos = c.grupos || []; c.items.forEach(i => { i.grupo = i.grupo || ""; }); });
+  if ((d.version || 1) < 2) { n = agrupar(d); d.version = 2; }
+  return n;
+}
 function desdeOriginal() {
-  return {
+  const d = {
     version: 1,
     categorias: LISTA_ORIGINAL.map(([icono, nombre, items], i) => ({
       id: uid(), icono, nombre, color: COLORES[i % COLORES.length],
-      items: items.map(([ic, n, imp, nota]) => ({ id: uid(), icono: ic, nombre: n, importante: !!imp, nota: nota || "", dentro: false, omitido: false }))
+      grupos: [],
+      items: items.map(([ic, n, imp, nota]) => ({ id: uid(), icono: ic, nombre: n, importante: !!imp, nota: nota || "", dentro: false, omitido: false, grupo: "" }))
     }))
   };
+  normalizar(d);
+  return d;
 }
 function cargar() {
   try { const u = JSON.parse(localStorage.getItem(CLAVE_UI)); if (u) ui = { ...ui, ...u }; } catch (e) {}
   try {
     const d = JSON.parse(localStorage.getItem(CLAVE));
-    if (d && Array.isArray(d.categorias)) return d;
+    if (d && Array.isArray(d.categorias)) {
+      const n = normalizar(d);
+      if (n) { localStorage.setItem(CLAVE, JSON.stringify(d)); setTimeout(() => toast(`📁 He agrupado ${n} subcategorías como en Workflowy`), 600); }
+      return d;
+    }
   } catch (e) {}
   return desdeOriginal();
 }
@@ -74,7 +110,9 @@ window.addEventListener("popstate", e => {
 let compacto = false;
 window.addEventListener("scroll", () => {
   const y = window.scrollY;
-  const nuevo = compacto ? y > 20 : y > 90;   // margen para que no parpadee
+  // Solo se encoge si la página es bastante larga; si no, al encogerse dejaría de haber scroll y parpadearía.
+  const sobra = document.documentElement.scrollHeight - window.innerHeight;
+  const nuevo = compacto ? y > 20 : (y > 90 && sobra > 260);
   if (nuevo !== compacto) { compacto = nuevo; document.body.classList.toggle("compacto", compacto); }
 }, { passive: true });
 
@@ -139,38 +177,59 @@ function pintarInicio() {
         <span class="mv" role="button" data-a="catDer" ${i === cats.length - 1 ? 'aria-disabled="true" style="opacity:.3"' : ""}>▶</span></span>
       <span class="ring"><span>${esc(c.icono)}</span></span>
       <strong>${esc(c.nombre)}</strong>
-      <small>${k.n === 0 ? "Vacía" : completa ? "✓ Completa" : `${k.d} de ${k.n} · faltan ${k.falta}`}</small>
+      <small>${editando ? "✏️ Toca para editar" : k.n === 0 ? "Vacía" : completa ? "✓ Completa" : `${k.d} de ${k.n} · faltan ${k.falta}`}</small>
     </button>`;
-  }).join("") + `</div>`;
+  }).join("") + (editando ? `<button class="tile tile-nueva" data-a="nuevaCat"><span class="ring"><span>＋</span></span><strong>Nueva categoría</strong><small>Toca para crearla</small></button>` : "") + `</div>`;
   if (completas.length) {
     html += `<div class="completas">✓ Completas:` + completas.map(c =>
       `<button data-c="${c.id}" data-a="abrir">${esc(c.icono + " " + c.nombre)}</button>`).join("") + `</div>`;
   }
-  if (editando) html += `<button class="big-add" data-a="nuevaCat">＋ Nueva categoría</button>`;
   $("#lista").innerHTML = html;
   const vacio = $("#vacio");
   vacio.hidden = cats.length > 0;
   vacio.innerHTML = "<b>🧳</b>La maleta no tiene categorías. Pulsa ✏️ para crear una.";
 }
 
-function pintarCategoria(c) {
-  $("#vacio").hidden = true;
-  const ocultando = ui.ocultar && !editando;
-  const lista = ocultando ? c.items.filter(i => !i.dentro && !i.omitido) : c.items;
-  const ocultos = c.items.length - lista.length;
-  let html = `<div class="panel" style="--c:${c.color}"><ul class="items">` + lista.map((it, ii) => `
-    <li class="wrap" data-i="${it.id}">
+function filaItem(it, primero, ultimo) {
+  return `
+    <li class="wrap${it.grupo ? " en-grupo" : ""}" data-i="${it.id}">
       <div class="sw-bg"><span class="l">✓ A la maleta</span><span class="r">No lo llevo 🚫</span></div>
       <div class="item${it.dentro ? " dentro" : ""}${it.omitido ? " omitido" : ""}${it.importante ? " imp" : ""}" data-a="item">
         <span class="it-ico">${esc(it.icono || "📦")}</span>
         <span class="it-txt"><div class="it-name">${esc(it.nombre)}${it.importante ? '<span class="star">⭐</span>' : ""}</div>
           ${it.omitido ? '<div class="it-note">Esta vez no lo llevo</div>' : it.nota ? `<div class="it-note">${esc(it.nota)}</div>` : ""}</span>
         <span class="mover">
-          <button class="mv" data-a="itUp" aria-label="Subir" ${ii === 0 ? "disabled" : ""}>↑</button>
-          <button class="mv" data-a="itDown" aria-label="Bajar" ${ii === lista.length - 1 ? "disabled" : ""}>↓</button></span>
+          <button class="mv" data-a="itUp" aria-label="Subir" ${primero ? "disabled" : ""}>↑</button>
+          <button class="mv" data-a="itDown" aria-label="Bajar" ${ultimo ? "disabled" : ""}>↓</button></span>
         <span class="check">${it.dentro ? "✓" : it.omitido ? "🚫" : ""}</span>
       </div>
-    </li>`).join("") + `</ul>`;
+    </li>`;
+}
+
+function pintarCategoria(c) {
+  $("#vacio").hidden = true;
+  const ocultando = ui.ocultar && !editando;
+  const visible = i => !ocultando || (!i.dentro && !i.omitido);
+  const lista = c.items.filter(visible);
+  const ocultos = c.items.length - lista.length;
+  const secciones = [{ g: null, items: c.items.filter(i => !i.grupo || !c.grupos.some(g => g.id === i.grupo)) }]
+    .concat(c.grupos.map(g => ({ g, items: c.items.filter(i => i.grupo === g.id) })));
+  let html = `<div class="panel" style="--c:${c.color}"><ul class="items">`;
+  secciones.forEach(({ g, items }) => {
+    const vis = items.filter(visible);
+    if (g) {
+      if (!vis.length && !editando) return;
+      const k = cuenta(items), cerrado = g.cerrado && !editando;
+      html += `<li class="grupo${cerrado ? " cerrado" : ""}" data-g="${g.id}" data-a="grupo">
+        <span class="g-ico">${esc(g.icono || "📁")}</span>
+        <span class="g-txt"><strong>${esc(g.nombre)}</strong><small>${k.d} de ${k.n}${k.n && !k.falta ? " ✓" : ""}</small></span>
+        ${editando ? '<span class="g-edit">✏️</span>' : '<span class="g-chev">▼</span>'}</li>`;
+      if (cerrado) return;
+    }
+    html += vis.map((it, ii) => filaItem(it, ii === 0, ii === vis.length - 1)).join("");
+    if (g && editando) html += `<li><button class="add-item add-grupo" data-a="addItem" data-g="${g.id}">＋ Añadir a ${esc(g.nombre)}</button></li>`;
+  });
+  html += `</ul>`;
   if (!lista.length) html += c.items.length
     ? `<div class="cat-lista-vacia"><b>🎉</b>¡Todo listo en ${esc(c.nombre)}!</div>`
     : `<div class="cat-lista-vacia"><b>🫙</b>Esta categoría está vacía. Pulsa ✏️ para añadir artículos.</div>`;
@@ -179,7 +238,8 @@ function pintarCategoria(c) {
     const partes = [k.d && `${k.d} en la maleta`, k.omit && `${k.omit} que no llevas`].filter(Boolean).join(" y ");
     html += `<button class="ocultos" data-a="mostrar">👁️ ${partes} (ocultos) · Mostrar</button>`;
   }
-  html += `<button class="add-item" data-a="addItem">＋ Añadir a ${esc(c.nombre)}</button></div>`;
+  html += `<button class="add-item" data-a="addItem">＋ Añadir a ${esc(c.nombre)}</button>
+    <button class="add-item" data-a="nuevoGrupo">📁 Nueva subcategoría</button></div>`;
   if (!editando && lista.length) html += `<p class="pista">Toca para meter · desliza → para meter, ← para «no lo llevo»</p>`;
   // Saltar a la categoría anterior / siguiente sin volver al inicio
   const i = datos.categorias.indexOf(c), ant = datos.categorias[i - 1], sig = datos.categorias[i + 1];
@@ -240,8 +300,20 @@ $("#lista").addEventListener("click", e => {
   const itId = el.closest("[data-i]")?.dataset.i;
   const idx = itId ? c.items.findIndex(i => i.id === itId) : -1;
   switch (a) {
-    case "itUp": case "itDown": mover(c.items, idx, a === "itUp" ? -1 : 1); guardar(); pintar(); break;
-    case "addItem": editarItem(c, null); break;
+    case "itUp": case "itDown": {
+      // Intercambia con el vecino de la misma subcategoría
+      const it = c.items[idx], mismos = c.items.filter(i => (i.grupo || "") === (it.grupo || ""));
+      const vecino = mismos[mismos.indexOf(it) + (a === "itUp" ? -1 : 1)];
+      if (vecino) { const j = c.items.indexOf(vecino); [c.items[idx], c.items[j]] = [c.items[j], c.items[idx]]; guardar(); pintar(); }
+      break;
+    }
+    case "addItem": editarItem(c, null, el.dataset.g || ""); break;
+    case "nuevoGrupo": editarGrupo(c, null); break;
+    case "grupo": {
+      const g = c.grupos.find(x => x.id === el.dataset.g);
+      if (editando) editarGrupo(c, g); else { g.cerrado = !g.cerrado; guardar(); pintar(); }
+      break;
+    }
     case "mostrar": ui.ocultar = false; guardarUi(); pintar(); break;
     case "ir": vista = el.dataset.id; history.replaceState({ cat: vista }, "", "#" + vista); window.scrollTo(0, 0); pintar(); break;
     case "volver": volver(); break;
@@ -340,12 +412,19 @@ function montarIcono(f) {
   });
 }
 
-function editarItem(c, it) {
+function opcionesGrupo(c, actual) {
+  return `<option value="">— Sin subcategoría —</option>` +
+    c.grupos.map(g => `<option value="${g.id}" ${g.id === actual ? "selected" : ""}>${esc((g.icono || "📁") + " " + g.nombre)}</option>`).join("") +
+    `<option value="__nueva">＋ Nueva subcategoría…</option>`;
+}
+function editarItem(c, it, grupoInicial = "") {
   const nuevo = !it;
   abrir(`<h2>${nuevo ? "Nuevo artículo en " + esc(c.nombre) : "Editar artículo"}</h2>
     <label class="campo">Nombre<input name="nombre" required value="${esc(it?.nombre || "")}" placeholder="Ej.: Cargador del móvil" autocomplete="off"></label>
     ${selectorIcono(it?.icono || "📦")}
     <label class="campo">Nota (opcional)<input name="nota" value="${esc(it?.nota || "")}" placeholder="Ej.: hay uno en el apartamento" autocomplete="off"></label>
+    <label class="campo">Subcategoría<select name="grupo">${opcionesGrupo(c, it ? it.grupo : grupoInicial)}</select></label>
+    <label class="campo" data-nueva-g hidden>Nombre de la nueva subcategoría<input name="grupoNuevo" placeholder="Ej.: Auriculares" autocomplete="off"></label>
     <label class="toggle">⭐ Importante, que no se olvide<input type="checkbox" name="imp" ${it?.importante ? "checked" : ""}></label>
     ${nuevo ? "" : `<label class="campo">Categoría<select name="cat">
       ${datos.categorias.map(x => `<option value="${x.id}" ${x.id === c.id ? "selected" : ""}>${esc(x.icono + " " + x.nombre)}</option>`).join("")}</select></label>`}
@@ -354,6 +433,11 @@ function editarItem(c, it) {
       <button class="btn pri">${nuevo ? "Añadir" : "Guardar"}</button></div>`, f => {
     montarIcono(f);
     if (nuevo) setTimeout(() => f.nombre.focus(), 50);
+    const bloqueNueva = f.querySelector("[data-nueva-g]");
+    f.grupo.addEventListener("change", () => { bloqueNueva.hidden = f.grupo.value !== "__nueva"; if (!bloqueNueva.hidden) f.grupoNuevo.focus(); });
+    f.cat?.addEventListener("change", () => {
+      const dest = cat(f.cat.value); f.grupo.innerHTML = opcionesGrupo(dest, dest === c ? it.grupo : ""); bloqueNueva.hidden = true;
+    });
     f.querySelector("[data-x]")?.addEventListener("click", cerrar);
     f.querySelector("[data-del]")?.addEventListener("click", () => {
       guardarDeshacer(); c.items = c.items.filter(x => x !== it); guardar(); cerrar(); pintar(); toast(`«${it.nombre}» borrado`, true);
@@ -362,14 +446,24 @@ function editarItem(c, it) {
       ev.preventDefault();
       const nombre = f.nombre.value.trim(); if (!nombre) return;
       const val = { nombre, icono: f.icono.value.trim() || "📦", nota: f.nota.value.trim(), importante: f.imp.checked };
+      const destCat = nuevo ? c : cat(f.cat.value);
+      let grupo = f.grupo.value;
+      if (grupo === "__nueva") {
+        const gn = f.grupoNuevo.value.trim();
+        if (!gn) { f.grupoNuevo.focus(); return; }
+        const g = { id: uid(), nombre: gn, icono: val.icono };
+        destCat.grupos.push(g); grupo = g.id;
+      }
+      val.grupo = grupo;
       if (nuevo) {
         c.items.push({ id: uid(), dentro: false, omitido: false, ...val }); guardar(); pintar();
         toast(`${val.icono} ${nombre} añadido`);
-        editarItem(c, null); // para seguir añadiendo
+        editarItem(c, null, grupo); // para seguir añadiendo
       } else {
         Object.assign(it, val);
         const destino = cat(f.cat.value);
         if (destino !== c) { c.items = c.items.filter(x => x !== it); destino.items.push(it); }
+        if (it.grupo && !destino.grupos.some(g => g.id === it.grupo)) it.grupo = "";
         guardar(); cerrar(); pintar();
       }
     };
@@ -397,8 +491,44 @@ function editarCategoria(c) {
       ev.preventDefault();
       const nombre = f.nombre.value.trim(); if (!nombre) return;
       const icono = f.icono.value.trim() || "🗂️";
-      if (nueva) datos.categorias.push({ id: uid(), nombre, icono, color: COLORES[datos.categorias.length % COLORES.length], items: [] });
+      if (nueva) { datos.categorias.push({ id: uid(), nombre, icono, color: COLORES[datos.categorias.length % COLORES.length], items: [] }); toast(`${icono} ${nombre} creada`); }
       else Object.assign(c, { nombre, icono });
+      guardar(); cerrar(); pintar();
+    };
+  });
+}
+
+function editarGrupo(c, g) {
+  const nueva = !g;
+  abrir(`<h2>${nueva ? "Nueva subcategoría en " + esc(c.nombre) : "Editar subcategoría"}</h2>
+    <label class="campo">Nombre<input name="nombre" required value="${esc(g?.nombre || "")}" placeholder="Ej.: Auriculares" autocomplete="off"></label>
+    ${selectorIcono(g?.icono || "📁")}
+    <div class="botones">
+      ${nueva ? `<button type="button" class="btn" data-x>Cancelar</button>` : `<button type="button" class="btn peligro" data-del>🗑️ Quitar</button>`}
+      <button class="btn pri">${nueva ? "Crear" : "Guardar"}</button></div>
+    ${nueva ? `<p style="font-size:.85rem">Después añade artículos con «＋ Añadir a…» o mueve los que ya tienes desde su editor.</p>` : ""}`, f => {
+    montarIcono(f);
+    if (nueva) setTimeout(() => f.nombre.focus(), 50);
+    f.querySelector("[data-x]")?.addEventListener("click", cerrar);
+    f.querySelector("[data-del]")?.addEventListener("click", () => {
+      const n = c.items.filter(i => i.grupo === g.id).length;
+      confirmar(`Quitar ${esc((g.icono || "") + " " + g.nombre)}`, n ? `¿Qué hago con sus ${n} artículos?` : "La subcategoría está vacía.", n ? "Borrarlos también" : "Quitar", () => {
+        guardarDeshacer(); c.items = c.items.filter(i => i.grupo !== g.id); c.grupos = c.grupos.filter(x => x !== g);
+        guardar(); pintar(); toast("Subcategoría borrada", true);
+      });
+      if (n) {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "btn pri"; b.textContent = "Dejarlos sueltos";
+        b.onclick = () => { cerrar(); guardarDeshacer(); c.items.forEach(i => { if (i.grupo === g.id) i.grupo = ""; }); c.grupos = c.grupos.filter(x => x !== g); guardar(); pintar(); toast("Subcategoría quitada; los artículos siguen en " + c.nombre, true); };
+        form.querySelector(".botones").prepend(b);
+      }
+    });
+    f.onsubmit = ev => {
+      ev.preventDefault();
+      const nombre = f.nombre.value.trim(); if (!nombre) return;
+      const icono = f.icono.value.trim() || "📁";
+      if (nueva) { c.grupos.push({ id: uid(), nombre, icono }); toast(`${icono} ${nombre} creada`); }
+      else Object.assign(g, { nombre, icono });
       guardar(); cerrar(); pintar();
     };
   });
@@ -412,6 +542,7 @@ function menuCategoria(c) {
       <button type="button" data-m="nada"><span>↩️</span>Sacar todo (reiniciar esta categoría)</button>
       ${k.omit ? `<button type="button" data-m="recuperar"><span>🔁</span>Volver a incluir lo que no llevo (${k.omit})</button>` : ""}
       <button type="button" data-m="add"><span>➕</span>Añadir un artículo</button>
+      <button type="button" data-m="grupo"><span>📁</span>Nueva subcategoría</button>
       <button type="button" data-m="edit"><span>✏️</span>Cambiar nombre o icono</button>
     </div>
     <button type="button" class="btn" data-x>Cerrar</button>`, f => {
@@ -429,6 +560,7 @@ function menuCategoria(c) {
         if (m === "todo" && !antes && todoDentro()) fiesta();
         else toast(m === "todo" ? `${c.icono} ${c.nombre} completa` : m === "nada" ? "Categoría reiniciada" : "Artículos recuperados", true);
       } else if (m === "add") editarItem(c, null);
+      else if (m === "grupo") editarGrupo(c, null);
       else editarCategoria(c);
     });
   });
@@ -437,6 +569,8 @@ function menuCategoria(c) {
 function menuGeneral() {
   abrir(`<h2>🧳 Opciones</h2>
     <div class="menu-list">
+      <button type="button" data-m="nuevaCat"><span>➕</span>Nueva categoría</button>
+      <button type="button" data-m="editarCats"><span>✏️</span>Cambiar, ordenar o borrar categorías</button>
       <button type="button" data-m="exportar"><span>💾</span>Guardar copia de seguridad</button>
       <button type="button" data-m="importar"><span>📥</span>Cargar copia de seguridad</button>
       <button type="button" data-m="original" class="peligro"><span>♻️</span>Restaurar la lista original</button>
@@ -444,7 +578,10 @@ function menuGeneral() {
     <button type="button" class="btn" data-x>Cerrar</button>`, f => {
     f.querySelector("[data-x]").onclick = cerrar;
     f.querySelectorAll("[data-m]").forEach(b => b.onclick = () => {
-      const m = b.dataset.m; cerrar();
+      const m = b.dataset.m;
+      if (m === "nuevaCat") return editarCategoria(null);
+      cerrar();
+      if (m === "editarCats") { if (vista) volver(); editando = true; pintar(); toast("Toca una categoría para cambiarla"); }
       if (m === "exportar") exportar();
       if (m === "importar") $("#fileImport").click();
       if (m === "original") confirmar("♻️ Restaurar la lista original", "Se perderán los artículos y categorías que hayas añadido o cambiado.", "Restaurar", () => {
@@ -466,6 +603,7 @@ $("#fileImport").addEventListener("change", async e => {
   try {
     const d = JSON.parse(await file.text());
     if (!d || !Array.isArray(d.categorias)) throw 0;
+    normalizar(d);
     guardarDeshacer(); datos = d; guardar(); pintar(); toast("Copia cargada", true);
   } catch { toast("Ese archivo no es una copia de la maleta"); }
 });

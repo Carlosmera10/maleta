@@ -75,6 +75,9 @@ main{padding:12px 12px 0;max-width:720px;margin:0 auto}
 body.editing .tile .mvs{display:flex}
 .completas{margin:14px 4px 0;font-size:.88rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .completas button{background:var(--done-soft);color:var(--done);border-radius:99px;padding:6px 10px;font-weight:700;font-size:.85rem}
+body.editing .tile{border:2px dashed var(--c);border-bottom-width:4px;border-bottom-style:solid}
+.tile-nueva{--c:var(--accent);--rc:var(--accent);--p:0;color:var(--accent)}
+.tile-nueva .ring span{color:var(--accent);font-weight:800}
 .big-add{width:100%;margin-top:12px;padding:14px;border-radius:16px;border:2px dashed var(--accent);color:var(--accent);font-weight:800;background:var(--panel)}
 
 /* ---------- Lista de una categoría ---------- */
@@ -111,6 +114,16 @@ body.editing .check{display:none}
 .mv:disabled{opacity:.3}
 .add-item{display:none;width:100%;margin-top:6px;padding:12px;border:2px dashed var(--line);border-radius:12px;color:var(--accent);font-weight:700}
 body.editing .add-item{display:block}
+.grupo{display:flex;align-items:center;gap:10px;padding:12px 8px 8px;margin-top:6px;border-top:2px solid var(--line);cursor:pointer;user-select:none}
+.grupo:first-child{margin-top:0;border-top:0}
+.g-ico{width:32px;height:32px;border-radius:10px;background:color-mix(in srgb,var(--c) 18%,transparent);display:grid;place-items:center;font-size:1.1rem;flex:none}
+.g-txt{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2}
+.g-txt strong{font-size:.95rem}
+.g-txt small{font-size:.75rem;color:var(--muted);font-weight:700}
+.g-chev{font-size:.8rem;color:var(--muted);transition:transform .2s}
+.grupo.cerrado .g-chev{transform:rotate(-90deg)}
+.wrap.en-grupo .item{padding-left:22px}
+.add-grupo{margin:2px 0 6px}
 .ocultos{display:block;width:100%;margin-top:6px;padding:12px 8px;text-align:left;color:var(--accent);font-weight:700;font-size:.9rem;border-top:1px solid var(--line)}
 .pista{font-size:.8rem;color:var(--muted);text-align:center;margin:12px 0 0}
 .sig{display:flex;gap:8px;margin-top:12px}
