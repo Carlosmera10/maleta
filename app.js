@@ -14,6 +14,7 @@ let datos;
 let ui = { ocultar: true };
 let vista = null;        // null = inicio (rejilla); si no, id de la categoría abierta
 let editando = false;
+let verOcultos = false;  // «Mostrar» dentro de una categoría (solo mientras estás en ella)
 let deshacer = null;
 
 const $ = s => document.querySelector(s);
@@ -117,8 +118,10 @@ window.addEventListener("scroll", () => {
 }, { passive: true });
 
 // ---------- Pintar ----------
+let vistaPintada = null;
 function pintar() {
   if (vista && !cat(vista)) vista = null;
+  if (vista !== vistaPintada) { verOcultos = false; vistaPintada = vista; }
   document.body.classList.toggle("editing", editando);
   pintarCabecera();
   if (vista) pintarCategoria(cat(vista)); else pintarInicio();
@@ -128,8 +131,6 @@ function pintarCabecera() {
   const t = cuenta(todos());
   const pct = t.n ? Math.round(t.d / t.n * 100) : 0;
   const editBtn = `<button class="icon-btn" data-a="editar" aria-pressed="${editando}" aria-label="Añadir y editar">✏️</button>`;
-  const ocultar = `<button class="ocultar grande" data-a="ocultar" aria-pressed="${ui.ocultar}">
-      Ocultar lo que ya está en la maleta<span class="switch"></span></button>`;
   const banner = editando ? `<div class="edit-banner grande">${vista ? "Toca un artículo para cambiarlo; ↑ ↓ para ordenar." : "Toca una categoría para cambiarla; ◀ ▶ para ordenar."}</div>` : "";
   let html;
   if (!vista) {
@@ -146,7 +147,7 @@ function pintarCabecera() {
         <button class="reset-btn" data-a="reiniciar">🔄 Reiniciar</button>
       </div>
       <div class="mini-bar solo-mini"><i style="width:${pct}%"></i></div>
-      ${ocultar}${banner}`;
+      ${banner}`;
   } else {
     const c = cat(vista), k = cuenta(c.items);
     const p = k.n ? Math.round(k.d / k.n * 100) : 0;
@@ -157,7 +158,7 @@ function pintarCabecera() {
         ${editBtn}<button class="icon-btn" data-a="catMenu" aria-label="Opciones de la categoría">⋯</button>
       </div>
       <div class="mini-bar"><i style="width:${p}%"></i></div>
-      ${ocultar}${banner}`;
+      ${banner}`;
   }
   $("#top").innerHTML = html;
 }
@@ -208,7 +209,7 @@ function filaItem(it, primero, ultimo) {
 
 function pintarCategoria(c) {
   $("#vacio").hidden = true;
-  const ocultando = ui.ocultar && !editando;
+  const ocultando = ui.ocultar && !editando && !verOcultos;
   const visible = i => !ocultando || (!i.dentro && !i.omitido);
   const lista = c.items.filter(visible);
   const ocultos = c.items.length - lista.length;
@@ -233,6 +234,7 @@ function pintarCategoria(c) {
   if (!lista.length) html += c.items.length
     ? `<div class="cat-lista-vacia"><b>🎉</b>¡Todo listo en ${esc(c.nombre)}!</div>`
     : `<div class="cat-lista-vacia"><b>🫙</b>Esta categoría está vacía. Pulsa ✏️ para añadir artículos.</div>`;
+  if (ui.ocultar && !editando && verOcultos) html += `<button class="ocultos" data-a="mostrar">🙈 Volver a ocultar lo que ya está en la maleta</button>`;
   if (ocultando && ocultos) {
     const k = cuenta(c.items);
     const partes = [k.d && `${k.d} en la maleta`, k.omit && `${k.omit} que no llevas`].filter(Boolean).join(" y ");
@@ -276,7 +278,6 @@ $("#top").addEventListener("click", e => {
     case "menu": menuGeneral(); break;
     case "volver": volver(); break;
     case "catMenu": menuCategoria(cat(vista)); break;
-    case "ocultar": ui.ocultar = !ui.ocultar; guardarUi(); pintar(); break;
     case "reiniciar": reiniciar(); break;
   }
 });
@@ -314,7 +315,7 @@ $("#lista").addEventListener("click", e => {
       if (editando) editarGrupo(c, g); else { g.cerrado = !g.cerrado; guardar(); pintar(); }
       break;
     }
-    case "mostrar": ui.ocultar = false; guardarUi(); pintar(); break;
+    case "mostrar": verOcultos = !verOcultos; pintar(); break;
     case "ir": vista = el.dataset.id; history.replaceState({ cat: vista }, "", "#" + vista); window.scrollTo(0, 0); pintar(); break;
     case "volver": volver(); break;
     case "item":
@@ -566,9 +567,20 @@ function menuCategoria(c) {
   });
 }
 
+function ajustes() {
+  abrir(`<h2>⚙️ Ajustes</h2>
+    <label class="toggle"><span>Ocultar lo que ya está en la maleta<br><small style="font-weight:400;color:var(--muted)">También lo que marcas como «no lo llevo» y las categorías completas</small></span>
+      <input type="checkbox" name="ocultar" ${ui.ocultar ? "checked" : ""}></label>
+    <button type="button" class="btn" data-x>Cerrar</button>`, f => {
+    f.ocultar.onchange = () => { ui.ocultar = f.ocultar.checked; guardarUi(); pintar(); };
+    f.querySelector("[data-x]").onclick = cerrar;
+  });
+}
+
 function menuGeneral() {
   abrir(`<h2>🧳 Opciones</h2>
     <div class="menu-list">
+      <button type="button" data-m="ajustes"><span>⚙️</span>Ajustes</button>
       <button type="button" data-m="nuevaCat"><span>➕</span>Nueva categoría</button>
       <button type="button" data-m="editarCats"><span>✏️</span>Cambiar, ordenar o borrar categorías</button>
       <button type="button" data-m="exportar"><span>💾</span>Guardar copia de seguridad</button>
@@ -580,6 +592,7 @@ function menuGeneral() {
     f.querySelectorAll("[data-m]").forEach(b => b.onclick = () => {
       const m = b.dataset.m;
       if (m === "nuevaCat") return editarCategoria(null);
+      if (m === "ajustes") return ajustes();
       cerrar();
       if (m === "editarCats") { if (vista) volver(); editando = true; pintar(); toast("Toca una categoría para cambiarla"); }
       if (m === "exportar") exportar();
