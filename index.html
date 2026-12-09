@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e7490">
+<meta name="description" content="Lista de equipaje para ir llenando la maleta poco a poco.">
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Maleta">
+<title>Mi maleta</title>
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<header class="top">
+  <div class="top-row">
+    <h1><span class="logo">🧳</span> Mi maleta</h1>
+    <div class="top-actions">
+      <button id="btnEditar" class="icon-btn" aria-pressed="false" title="Añadir y editar">✏️</button>
+      <button id="btnMenu" class="icon-btn" title="Más opciones">⋯</button>
+    </div>
+  </div>
+  <div class="total">
+    <div class="ring" id="ring"><span id="pct">0%</span></div>
+    <div class="total-txt">
+      <strong id="totalTxt">0 de 0 en la maleta</strong>
+      <span id="totalSub">¡Empieza a llenarla!</span>
+    </div>
+    <button id="btnReiniciar" class="reset-btn">🔄 Reiniciar</button>
+  </div>
+  <nav class="filtros" role="tablist">
+    <button data-f="todo" class="on">Todo</button>
+    <button data-f="pend">Pendiente</button>
+    <button data-f="dentro">En la maleta</button>
+  </nav>
+  <div id="editBanner" class="edit-banner" hidden>Modo edición: toca un artículo para cambiarlo, usa ↑ ↓ para ordenar.</div>
+</header>
+
+<main id="lista"></main>
+
+<div id="nuevaCat" class="nueva-cat" hidden>
+  <button id="btnNuevaCat" class="big-add">＋ Nueva categoría</button>
+</div>
+
+<div id="vacio" class="vacio" hidden></div>
+
+<dialog id="hoja" class="hoja"><form method="dialog" id="hojaForm"></form></dialog>
+<div id="toast" class="toast" role="status"></div>
+<div id="fiesta" class="fiesta" aria-hidden="true"></div>
+<input type="file" id="fileImport" accept="application/json,.json" hidden>
+
+<script src="lista.js"></script>
+<script src="app.js"></script>
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+</script>
+</body>
+</html>
