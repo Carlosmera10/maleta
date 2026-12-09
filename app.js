@@ -11,7 +11,7 @@ const EMOJIS = ("🧳 🎒 👕 👔 👚 🎽 👖 🩳 🩲 🩱 👙 🧦 �
   "🏠 🅿️ 🥪 🥤 🍽️ 🗑️ 🔥 🚿 ⚡ ♨️ 📶 🪟 🐦 🚕 ⛽ 🧊 ⭐ ❤️ ✅ 📌").split(" ");
 
 let datos;
-let ui = { ocultar: true, articulos: "rejilla" };   // articulos: "rejilla" | "lista"
+let ui = { ocultar: true, articulos: "rejilla", tema: "auto", fiesta: true };   // articulos: "rejilla" | "lista"
 let vista = null;        // null = inicio (rejilla); si no, id de la categoría abierta
 let editando = false;
 let verOcultos = false;  // «Mostrar» dentro de una categoría (solo mientras estás en ella)
@@ -274,7 +274,7 @@ function pintarCategoria(c) {
 function mover(arr, i, d) { const j = i + d; if (j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; }
 
 function cambiar(c, it, campo) {
-  const antes = todoDentro();
+  const antes = todoDentro(), catAntes = cuenta(c.items);
   if (campo === "dentro") { it.dentro = !it.dentro; if (it.dentro) it.omitido = false; }
   else { it.omitido = !it.omitido; if (it.omitido) it.dentro = false; }
   guardar(); pintar();
@@ -284,9 +284,9 @@ function cambiar(c, it, campo) {
     if (navigator.vibrate) navigator.vibrate(15);
   }
   const k = cuenta(c.items);
-  if ((it.dentro || it.omitido) && k.n && k.falta === 0 && !todoDentro()) toast(`${c.icono} ${c.nombre} completa`);
   if (!antes && todoDentro()) fiesta();
-  if (it.omitido) toast(`🚫 «${it.nombre}» no va esta vez`);
+  else if (catAntes.falta > 0 && k.n && k.falta === 0) celebrarCategoria(c);
+  else if (it.omitido) toast(`🚫 «${it.nombre}» no va esta vez`);
 }
 
 $("#top").addEventListener("click", e => {
@@ -591,7 +591,7 @@ function menuCategoria(c) {
     f.querySelectorAll("[data-m]").forEach(b => b.onclick = () => {
       const m = b.dataset.m;
       if (m === "todo" || m === "nada" || m === "recuperar") {
-        guardarDeshacer(); const antes = todoDentro();
+        guardarDeshacer(); const antes = todoDentro(), catAntes = cuenta(c.items);
         c.items.forEach(i => {
           if (m === "todo") { if (!i.omitido) i.dentro = true; }
           else if (m === "nada") { i.dentro = false; i.omitido = false; }
@@ -599,6 +599,7 @@ function menuCategoria(c) {
         });
         guardar(); cerrar(); pintar();
         if (m === "todo" && !antes && todoDentro()) fiesta();
+        else if (m === "todo" && catAntes.falta > 0) { celebrarCategoria(c); toast(`${c.icono} ${c.nombre} completa`, true); }
         else toast(m === "todo" ? `${c.icono} ${c.nombre} completa` : m === "nada" ? "Categoría reiniciada" : "Artículos recuperados", true);
       } else if (m === "add") editarItem(c, null);
       else if (m === "grupo") editarGrupo(c, null);
@@ -616,7 +617,25 @@ function ajustes() {
         <option value="rejilla" ${ui.articulos !== "lista" ? "selected" : ""}>Rejilla (caben más; mantén pulsado para «no lo llevo»)</option>
         <option value="lista" ${ui.articulos === "lista" ? "selected" : ""}>Lista (desliza para meter o «no lo llevo»)</option>
       </select></label>
+    <label class="campo">Aspecto
+      <select name="tema">
+        <option value="auto" ${ui.tema === "auto" ? "selected" : ""}>🌗 Automático (como el móvil)</option>
+        <option value="claro" ${ui.tema === "claro" ? "selected" : ""}>☀️ Claro</option>
+        <option value="oscuro" ${ui.tema === "oscuro" ? "selected" : ""}>🌙 Oscuro</option>
+      </select></label>
+    <label class="toggle"><span>🎉 Celebrar al completar una categoría o la maleta</span>
+      <input type="checkbox" name="fiesta" ${ui.fiesta ? "checked" : ""}></label>
+    <div class="campo">Copia de seguridad
+      <small style="font-weight:400">${ui.ultimaCopia ? "Última copia: " + new Date(ui.ultimaCopia).toLocaleString("es-ES", { dateStyle: "medium", timeStyle: "short" }) : "Todavía no has guardado ninguna copia."} Guarda la lista en un archivo para no perderla si cambias de móvil o borras datos.</small></div>
+    <div class="botones">
+      <button type="button" class="btn" data-copia="guardar">💾 Guardar copia</button>
+      <button type="button" class="btn" data-copia="cargar">📥 Cargar copia</button>
+    </div>
     <button type="button" class="btn" data-x>Cerrar</button>`, f => {
+    f.tema.onchange = () => { ui.tema = f.tema.value; guardarUi(); aplicarTema(); };
+    f.fiesta.onchange = () => { ui.fiesta = f.fiesta.checked; guardarUi(); if (ui.fiesta) fiesta(true); };
+    f.querySelector('[data-copia=guardar]').onclick = () => { cerrar(); exportar(); };
+    f.querySelector('[data-copia=cargar]').onclick = () => { cerrar(); $("#fileImport").click(); };
     f.ocultar.onchange = () => { ui.ocultar = f.ocultar.checked; guardarUi(); pintar(); };
     f.articulos.onchange = () => { ui.articulos = f.articulos.value; guardarUi(); pintar(); };
     f.querySelector("[data-x]").onclick = cerrar;
@@ -629,8 +648,6 @@ function menuGeneral() {
       <button type="button" data-m="ajustes"><span>⚙️</span>Ajustes</button>
       <button type="button" data-m="nuevaCat"><span>➕</span>Nueva categoría</button>
       <button type="button" data-m="editarCats"><span>✏️</span>Cambiar, ordenar o borrar categorías</button>
-      <button type="button" data-m="exportar"><span>💾</span>Guardar copia de seguridad</button>
-      <button type="button" data-m="importar"><span>📥</span>Cargar copia de seguridad</button>
       <button type="button" data-m="original" class="peligro"><span>♻️</span>Restaurar la lista original</button>
     </div>
     <button type="button" class="btn" data-x>Cerrar</button>`, f => {
@@ -641,8 +658,6 @@ function menuGeneral() {
       if (m === "ajustes") return ajustes();
       cerrar();
       if (m === "editarCats") { if (vista) volver(); editando = true; pintar(); toast("Toca una categoría para cambiarla"); }
-      if (m === "exportar") exportar();
-      if (m === "importar") $("#fileImport").click();
       if (m === "original") confirmar("♻️ Restaurar la lista original", "Se perderán los artículos y categorías que hayas añadido o cambiado.", "Restaurar", () => {
         guardarDeshacer(); datos = desdeOriginal(); guardar(); pintar(); toast("Lista original restaurada", true);
       });
@@ -650,12 +665,23 @@ function menuGeneral() {
   });
 }
 
-function exportar() {
+async function exportar() {
+  const nombre = `maleta-${new Date().toISOString().slice(0, 10)}.json`;
   const blob = new Blob([JSON.stringify(datos, null, 2)], { type: "application/json" });
+  ui.ultimaCopia = Date.now(); guardarUi();
+  // En el móvil abre el menú de compartir (Drive, WhatsApp, correo…); si no se puede, la descarga.
+  try {
+    const file = new File([blob], nombre, { type: "application/json" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: "Copia de Mi maleta" });
+      toast("💾 Copia guardada"); return;
+    }
+  } catch (e) { if (e && e.name === "AbortError") return; }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `maleta-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = nombre;
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast("💾 Copia descargada");
 }
 $("#fileImport").addEventListener("change", async e => {
   const file = e.target.files[0]; e.target.value = ""; if (!file) return;
@@ -663,7 +689,10 @@ $("#fileImport").addEventListener("change", async e => {
     const d = JSON.parse(await file.text());
     if (!d || !Array.isArray(d.categorias)) throw 0;
     normalizar(d);
-    guardarDeshacer(); datos = d; guardar(); pintar(); toast("Copia cargada", true);
+    const n = d.categorias.reduce((a, c) => a + c.items.length, 0);
+    confirmar("📥 Cargar copia", `La copia tiene ${d.categorias.length} categorías y ${n} artículos. Sustituirá lo que tienes ahora.`, "Cargar", () => {
+      guardarDeshacer(); datos = d; guardar(); vista = null; pintar(); toast("Copia cargada", true);
+    }, false);
   } catch { toast("Ese archivo no es una copia de la maleta"); }
 });
 
@@ -678,15 +707,56 @@ function toast(msg, conDeshacer = false) {
   t.classList.add("show");
   clearTimeout(tTimer); tTimer = setTimeout(() => t.classList.remove("show"), conDeshacer ? 5000 : 2200);
 }
-function fiesta() {
-  const f = $("#fiesta"), sim = ["🎉", "✈️", "🧳", "⭐", "🎊", "🌴"];
-  f.innerHTML = Array.from({ length: 28 }, () =>
-    `<i style="left:${Math.random() * 100}%;animation-delay:${Math.random() * .8}s">${sim[Math.floor(Math.random() * sim.length)]}</i>`).join("");
-  setTimeout(() => f.innerHTML = "", 3800);
-  toast("¡Maleta completa! Buen viaje ✈️");
+function confeti(n, simbolos) {
+  const f = $("#fiesta"), col = ["#fde047", "#0ea5e9", "#f97316", "#22c55e", "#ec4899", "#a855f7"];
+  f.innerHTML = Array.from({ length: n }, (_, i) => {
+    const izq = Math.random() * 100, ret = Math.random() * .9, dur = 2.2 + Math.random() * 1.4;
+    return i % 2 && simbolos
+      ? `<i style="left:${izq}%;animation-delay:${ret}s;animation-duration:${dur}s">${simbolos[i % simbolos.length]}</i>`
+      : `<i class="conf" style="left:${izq}%;background:${col[i % col.length]};animation-delay:${ret}s;animation-duration:${dur}s"></i>`;
+  }).join("");
+  clearTimeout(confeti.t); confeti.t = setTimeout(() => f.innerHTML = "", 4200);
+}
+function celebrarCategoria(c) {
+  if (!ui.fiesta) { toast(`${c.icono} ${c.nombre} completa`); return; }
+  document.querySelector(".cele-cat")?.remove();
+  const d = document.createElement("div");
+  d.className = "cele-cat";
+  d.innerHTML = Array.from({ length: 12 }, (_, i) => {
+    const a = i / 12 * Math.PI * 2, r = 90 + Math.random() * 40;
+    return `<span class="chispa" style="--dx:${Math.cos(a) * r}px;--dy:${Math.sin(a) * r}px">${i % 3 ? "✨" : esc(c.icono)}</span>`;
+  }).join("") + `<span class="gran">${esc(c.icono)}</span><span class="txt">¡${esc(c.nombre)} completa!</span>`;
+  document.body.appendChild(d);
+  if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
+  setTimeout(() => d.classList.add("fuera"), 1700);
+  setTimeout(() => d.remove(), 2200);
+}
+function fiesta(prueba = false) {
+  if (!ui.fiesta) { toast("¡Maleta completa! Buen viaje ✈️"); return; }
+  confeti(60, ["🎉", "✈️", "🧳", "⭐", "🌴"]);
+  if (navigator.vibrate) navigator.vibrate([30, 60, 30, 60, 80]);
+  document.querySelector(".cele-maleta")?.remove();
+  const t = cuenta(todos());
+  const d = document.createElement("div");
+  d.className = "cele-maleta";
+  d.innerHTML = `<div class="caja"><span class="gran">🧳</span><h2>${prueba ? "¡Así se celebra!" : "¡Maleta lista!"}</h2>
+    <p>${prueba ? "Esto verás al completar la maleta." : `Los ${t.n} artículos están dentro. ¡Buen viaje! ✈️`}</p>
+    <button type="button" class="btn pri">¡Vámonos!</button></div>`;
+  const quitar = () => { d.remove(); };
+  d.addEventListener("click", quitar);
+  document.body.appendChild(d);
+  setTimeout(quitar, 7000);
+}
+function aplicarTema() {
+  if (ui.tema === "claro" || ui.tema === "oscuro") document.documentElement.dataset.tema = ui.tema;
+  else delete document.documentElement.dataset.tema;
+  const oscuro = ui.tema === "oscuro" || (ui.tema !== "claro" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.querySelector("meta[name=theme-color]").content = oscuro ? "#083b48" : "#0e7490";
 }
 
 datos = cargar();
+aplicarTema();
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", aplicarTema);
 // Si se abre con #categoría (p. ej. al recargar), entra en ella.
 const inicial = location.hash.slice(1);
 if (inicial && cat(inicial)) { vista = inicial; history.replaceState(null, "", location.pathname); history.pushState({ cat: inicial }, "", "#" + inicial); }
