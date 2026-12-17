@@ -44,6 +44,36 @@ function agrupar(d) {
   });
   return n;
 }
+// ---------- Seguridad: limpiar datos que vienen de fuera ----------
+// Lo guardado en localStorage (lo comparten todas las apps de carlosmera10.github.io)
+// y las copias importadas se tratan como datos no fiables: solo se quedan los campos
+// conocidos, con su tipo, longitud máxima, ids seguros y colores válidos.
+const MAX_IMPORT = 1024 * 1024;   // 1 MB es muchísimo para una lista de equipaje
+const ID_OK = /^[A-Za-z0-9_-]{1,40}$/;
+const COLOR_OK = /^#[0-9a-fA-F]{3,8}$/;
+const txt = (v, max) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "").slice(0, max);
+function sanear(d) {
+  if (!d || typeof d !== "object" || !Array.isArray(d.categorias)) return null;
+  const usados = new Set();
+  const idSeguro = v => { let id = typeof v === "string" && ID_OK.test(v) && !usados.has(v) ? v : uid(); while (usados.has(id)) id = uid(); usados.add(id); return id; };
+  const esObj = x => x && typeof x === "object" && !Array.isArray(x);
+  const categorias = d.categorias.filter(esObj).slice(0, 200).map((c, ci) => {
+    const mapa = {};
+    const grupos = (Array.isArray(c.grupos) ? c.grupos : []).filter(esObj).slice(0, 200).map(g => {
+      const id = idSeguro(g.id); if (typeof g.id === "string") mapa[g.id] = id;
+      return { id, nombre: txt(g.nombre, 100) || "Subcategoría", icono: txt(g.icono, 16) || "📁", cerrado: g.cerrado === true };
+    });
+    const items = (Array.isArray(c.items) ? c.items : []).filter(esObj).slice(0, 2000).map(i => ({
+      id: idSeguro(i.id), nombre: txt(i.nombre, 120) || "Sin nombre", icono: txt(i.icono, 16) || "📦", nota: txt(i.nota, 300),
+      importante: i.importante === true, dentro: i.dentro === true, omitido: i.omitido === true,
+      grupo: typeof i.grupo === "string" && Object.prototype.hasOwnProperty.call(mapa, i.grupo) ? mapa[i.grupo] : ""
+    }));
+    return { id: idSeguro(c.id), nombre: txt(c.nombre, 100) || "Categoría", icono: txt(c.icono, 16) || "🗂️",
+      color: typeof c.color === "string" && COLOR_OK.test(c.color) ? c.color : COLORES[ci % COLORES.length], grupos, items };
+  });
+  return { version: d.version === 2 ? 2 : 1, categorias };
+}
+
 function normalizar(d) {
   let n = 0;
   d.categorias.forEach(c => { c.grupos = c.grupos || []; c.items.forEach(i => { i.grupo = i.grupo || ""; }); });
@@ -63,10 +93,17 @@ function desdeOriginal() {
   return d;
 }
 function cargar() {
-  try { const u = JSON.parse(localStorage.getItem(CLAVE_UI)); if (u) ui = { ...ui, ...u }; } catch (e) {}
   try {
-    const d = JSON.parse(localStorage.getItem(CLAVE));
-    if (d && Array.isArray(d.categorias)) {
+    const u = JSON.parse(localStorage.getItem(CLAVE_UI)) || {};
+    if (typeof u.ocultar === "boolean") ui.ocultar = u.ocultar;
+    if (typeof u.fiesta === "boolean") ui.fiesta = u.fiesta;
+    if (u.articulos === "lista" || u.articulos === "rejilla") ui.articulos = u.articulos;
+    if (u.tema === "claro" || u.tema === "oscuro" || u.tema === "auto") ui.tema = u.tema;
+    if (Number.isFinite(u.ultimaCopia)) ui.ultimaCopia = u.ultimaCopia;
+  } catch (e) {}
+  try {
+    const d = sanear(JSON.parse(localStorage.getItem(CLAVE)));
+    if (d) {
       const n = normalizar(d);
       if (n) { localStorage.setItem(CLAVE, JSON.stringify(d)); setTimeout(() => toast(`📁 He agrupado ${n} subcategorías como en Workflowy`), 600); }
       return d;
@@ -74,8 +111,11 @@ function cargar() {
   } catch (e) {}
   return desdeOriginal();
 }
-function guardar() { localStorage.setItem(CLAVE, JSON.stringify(datos)); }
-function guardarUi() { localStorage.setItem(CLAVE_UI, JSON.stringify(ui)); }
+function guardar() {
+  try { localStorage.setItem(CLAVE, JSON.stringify(datos)); }
+  catch (e) { toast("⚠️ No se ha podido guardar: el almacenamiento del navegador está lleno"); }
+}
+function guardarUi() { try { localStorage.setItem(CLAVE_UI, JSON.stringify(ui)); } catch (e) {} }
 const copia = () => JSON.parse(JSON.stringify(datos));
 
 // Cuentas: lo marcado como «no lo llevo» no cuenta.
@@ -172,8 +212,8 @@ function pintarInicio() {
   });
   let html = `<div class="rejilla">` + visibles.map(([c, i, k]) => {
     const pct = k.n ? Math.round(k.d / k.n * 100) : 0, completa = k.n > 0 && k.falta === 0;
-    return `<button class="tile${completa ? " completa" : ""}" data-c="${c.id}" data-a="abrir"
-        style="--c:${c.color};--rc:${completa ? "var(--done)" : c.color};--p:${pct}">
+    return `<button class="tile${completa ? " completa" : ""}" data-c="${esc(c.id)}" data-a="abrir"
+        style="--c:${esc(c.color)};--rc:${completa ? "var(--done)" : esc(c.color)};--p:${pct}">
       <span class="mvs"><span class="mv" role="button" data-a="catIzq" ${i === 0 ? 'aria-disabled="true" style="opacity:.3"' : ""}>◀</span>
         <span class="mv" role="button" data-a="catDer" ${i === cats.length - 1 ? 'aria-disabled="true" style="opacity:.3"' : ""}>▶</span></span>
       <span class="ring"><span>${esc(c.icono)}</span></span>
@@ -183,7 +223,7 @@ function pintarInicio() {
   }).join("") + (editando ? `<button class="tile tile-nueva" data-a="nuevaCat"><span class="ring"><span>＋</span></span><strong>Nueva categoría</strong><small>Toca para crearla</small></button>` : "") + `</div>`;
   if (completas.length) {
     html += `<div class="completas">✓ Completas:` + completas.map(c =>
-      `<button data-c="${c.id}" data-a="abrir">${esc(c.icono + " " + c.nombre)}</button>`).join("") + `</div>`;
+      `<button data-c="${esc(c.id)}" data-a="abrir">${esc(c.icono + " " + c.nombre)}</button>`).join("") + `</div>`;
   }
   $("#lista").innerHTML = html;
   const vacio = $("#vacio");
@@ -193,7 +233,7 @@ function pintarInicio() {
 
 function celdaItem(it, primero, ultimo) {
   return `
-    <li class="celda" data-i="${it.id}">
+    <li class="celda" data-i="${esc(it.id)}">
       <div class="item card${it.dentro ? " dentro" : ""}${it.omitido ? " omitido" : ""}${it.importante ? " imp" : ""}" data-a="item">
         ${it.importante ? '<span class="c-star">⭐</span>' : ""}
         <span class="c-check">${it.dentro ? "✓" : it.omitido ? "🚫" : ""}</span>
@@ -209,7 +249,7 @@ function celdaItem(it, primero, ultimo) {
 
 function filaItem(it, primero, ultimo) {
   return `
-    <li class="wrap${it.grupo ? " en-grupo" : ""}" data-i="${it.id}">
+    <li class="wrap${it.grupo ? " en-grupo" : ""}" data-i="${esc(it.id)}">
       <div class="sw-bg"><span class="l">✓ A la maleta</span><span class="r">No lo llevo 🚫</span></div>
       <div class="item${it.dentro ? " dentro" : ""}${it.omitido ? " omitido" : ""}${it.importante ? " imp" : ""}" data-a="item">
         <span class="it-ico">${esc(it.icono || "📦")}</span>
@@ -233,21 +273,21 @@ function pintarCategoria(c) {
     .concat(c.grupos.map(g => ({ g, items: c.items.filter(i => i.grupo === g.id) })));
   const rej = ui.articulos !== "lista";
   const pinta = rej ? celdaItem : filaItem;
-  let html = `<div class="panel${rej ? " panel-rejilla" : ""}" style="--c:${c.color}"><ul class="items${rej ? " rejilla-items" : ""}">`;
+  let html = `<div class="panel${rej ? " panel-rejilla" : ""}" style="--c:${esc(c.color)}"><ul class="items${rej ? " rejilla-items" : ""}">`;
   secciones.forEach(({ g, items }) => {
     const vis = items.filter(visible);
     if (g) {
       if (!vis.length && !editando) return;
       const k = cuenta(items), cerrado = g.cerrado && !editando;
       const lleno = k.n > 0 && k.falta === 0;
-      html += `<li class="grupo${cerrado ? " cerrado" : ""}${lleno ? " completo" : ""}" data-g="${g.id}" data-a="grupo">
+      html += `<li class="grupo${cerrado ? " cerrado" : ""}${lleno ? " completo" : ""}" data-g="${esc(g.id)}" data-a="grupo">
         <span class="g-ico">${esc(g.icono || "📁")}</span>
         <span class="g-txt"><strong>${esc(g.nombre)}</strong><small>${lleno ? `✓ Completa · ${k.d} de ${k.n}` : `${k.d} de ${k.n}`}</small></span>
         ${editando ? '<span class="g-edit">✏️</span>' : '<span class="g-chev">▼</span>'}</li>`;
       if (cerrado) return;
     }
     html += vis.map((it, ii) => pinta(it, ii === 0, ii === vis.length - 1)).join("");
-    if (g && editando) html += `<li class="ancho"><button class="add-item add-grupo" data-a="addItem" data-g="${g.id}">＋ Añadir a ${esc(g.nombre)}</button></li>`;
+    if (g && editando) html += `<li class="ancho"><button class="add-item add-grupo" data-a="addItem" data-g="${esc(g.id)}">＋ Añadir a ${esc(g.nombre)}</button></li>`;
   });
   html += `</ul>`;
   if (!lista.length) html += c.items.length
@@ -265,8 +305,8 @@ function pintarCategoria(c) {
   // Saltar a la categoría anterior / siguiente sin volver al inicio
   const i = datos.categorias.indexOf(c), ant = datos.categorias[i - 1], sig = datos.categorias[i + 1];
   html += `<div class="sig">
-    ${ant ? `<button data-a="ir" data-id="${ant.id}">◀ <span>${esc(ant.icono + " " + ant.nombre)}</span></button>` : ""}
-    ${sig ? `<button data-a="ir" data-id="${sig.id}"><span>${esc(sig.icono + " " + sig.nombre)}</span> ▶</button>` : `<button data-a="volver">🧳 <span>Todas las categorías</span></button>`}
+    ${ant ? `<button data-a="ir" data-id="${esc(ant.id)}">◀ <span>${esc(ant.icono + " " + ant.nombre)}</span></button>` : ""}
+    ${sig ? `<button data-a="ir" data-id="${esc(sig.id)}"><span>${esc(sig.icono + " " + sig.nombre)}</span> ▶</button>` : `<button data-a="volver">🧳 <span>Todas las categorías</span></button>`}
   </div>`;
   $("#lista").innerHTML = html;
 }
@@ -280,7 +320,7 @@ function cambiar(c, it, campo) {
   else { it.omitido = !it.omitido; if (it.omitido) it.dentro = false; }
   guardar(); pintar();
   if (it.dentro) {
-    const li = document.querySelector(`[data-i="${it.id}"] .item`);
+    const li = document.querySelector(`[data-i="${CSS.escape(it.id)}"] .item`);
     if (li) li.classList.add("pop");
     if (navigator.vibrate) navigator.vibrate(15);
   }
@@ -431,9 +471,9 @@ hoja.addEventListener("click", e => { if (e.target === hoja) hoja.close(); });
 const cerrar = () => hoja.close();
 
 function confirmar(titulo, texto, boton, ok, peligro = true) {
-  abrir(`<h2>${titulo}</h2><p>${texto}</p>
+  abrir(`<h2>${esc(titulo)}</h2><p>${esc(texto)}</p>
     <div class="botones"><button type="button" class="btn" data-x>Cancelar</button>
-    <button type="button" class="btn ${peligro ? "peligro" : "pri"}" data-ok>${boton}</button></div>`, f => {
+    <button type="button" class="btn ${peligro ? "peligro" : "pri"}" data-ok>${esc(boton)}</button></div>`, f => {
     f.querySelector("[data-x]").onclick = cerrar;
     f.querySelector("[data-ok]").onclick = () => { cerrar(); ok(); };
   });
@@ -456,7 +496,7 @@ function montarIcono(f) {
 
 function opcionesGrupo(c, actual) {
   return `<option value="">— Sin subcategoría —</option>` +
-    c.grupos.map(g => `<option value="${g.id}" ${g.id === actual ? "selected" : ""}>${esc((g.icono || "📁") + " " + g.nombre)}</option>`).join("") +
+    c.grupos.map(g => `<option value="${esc(g.id)}" ${g.id === actual ? "selected" : ""}>${esc((g.icono || "📁") + " " + g.nombre)}</option>`).join("") +
     `<option value="__nueva">＋ Nueva subcategoría…</option>`;
 }
 function editarItem(c, it, grupoInicial = "") {
@@ -469,7 +509,7 @@ function editarItem(c, it, grupoInicial = "") {
     <label class="campo" data-nueva-g hidden>Nombre de la nueva subcategoría<input name="grupoNuevo" placeholder="Ej.: Auriculares" autocomplete="off"></label>
     <label class="toggle">⭐ Importante, que no se olvide<input type="checkbox" name="imp" ${it?.importante ? "checked" : ""}></label>
     ${nuevo ? "" : `<label class="campo">Categoría<select name="cat">
-      ${datos.categorias.map(x => `<option value="${x.id}" ${x.id === c.id ? "selected" : ""}>${esc(x.icono + " " + x.nombre)}</option>`).join("")}</select></label>`}
+      ${datos.categorias.map(x => `<option value="${esc(x.id)}" ${x.id === c.id ? "selected" : ""}>${esc(x.icono + " " + x.nombre)}</option>`).join("")}</select></label>`}
     <div class="botones">
       ${nuevo ? `<button type="button" class="btn" data-x>Cancelar</button>` : `<button type="button" class="btn peligro" data-del>🗑️ Borrar</button>`}
       <button class="btn pri">${nuevo ? "Añadir" : "Guardar"}</button></div>`, f => {
@@ -524,7 +564,7 @@ function editarCategoria(c) {
     if (nueva) setTimeout(() => f.nombre.focus(), 50);
     f.querySelector("[data-x]")?.addEventListener("click", cerrar);
     f.querySelector("[data-del]")?.addEventListener("click", () => {
-      confirmar(`Borrar ${esc(c.icono + " " + c.nombre)}`, `Se borrará la categoría con sus ${c.items.length} artículos.`, "Borrar", () => {
+      confirmar(`Borrar ${c.icono} ${c.nombre}`, `Se borrará la categoría con sus ${c.items.length} artículos.`, "Borrar", () => {
         guardarDeshacer(); datos.categorias = datos.categorias.filter(x => x !== c);
         guardar(); if (vista === c.id) volver(); else pintar(); toast("Categoría borrada", true);
       });
@@ -554,7 +594,7 @@ function editarGrupo(c, g) {
     f.querySelector("[data-x]")?.addEventListener("click", cerrar);
     f.querySelector("[data-del]")?.addEventListener("click", () => {
       const n = c.items.filter(i => i.grupo === g.id).length;
-      confirmar(`Quitar ${esc((g.icono || "") + " " + g.nombre)}`, n ? `¿Qué hago con sus ${n} artículos?` : "La subcategoría está vacía.", n ? "Borrarlos también" : "Quitar", () => {
+      confirmar(`Quitar ${g.icono || ""} ${g.nombre}`, n ? `¿Qué hago con sus ${n} artículos?` : "La subcategoría está vacía.", n ? "Borrarlos también" : "Quitar", () => {
         guardarDeshacer(); c.items = c.items.filter(i => i.grupo !== g.id); c.grupos = c.grupos.filter(x => x !== g);
         guardar(); pintar(); toast("Subcategoría borrada", true);
       });
@@ -686,9 +726,10 @@ async function exportar() {
 }
 $("#fileImport").addEventListener("change", async e => {
   const file = e.target.files[0]; e.target.value = ""; if (!file) return;
+  if (file.size > MAX_IMPORT) { toast("Ese archivo es demasiado grande para ser una copia de la maleta"); return; }
   try {
-    const d = JSON.parse(await file.text());
-    if (!d || !Array.isArray(d.categorias)) throw 0;
+    const d = sanear(JSON.parse(await file.text()));
+    if (!d) throw 0;
     normalizar(d);
     const n = d.categorias.reduce((a, c) => a + c.items.length, 0);
     confirmar("📥 Cargar copia", `La copia tiene ${d.categorias.length} categorías y ${n} artículos. Sustituirá lo que tienes ahora.`, "Cargar", () => {
@@ -757,8 +798,13 @@ function aplicarTema() {
 
 datos = cargar();
 aplicarTema();
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", aplicarTema);
 // Si se abre con #categoría (p. ej. al recargar), entra en ella.
 const inicial = location.hash.slice(1);
 if (inicial && cat(inicial)) { vista = inicial; history.replaceState(null, "", location.pathname); history.pushState({ cat: inicial }, "", "#" + inicial); }
-pintar();
+// Si otra web mete la app dentro de un marco (iframe) para engañar con clics, no se muestra.
+if (window.top !== window.self) document.body.textContent = "Abre Mi maleta directamente desde su dirección.";
+else pintar();

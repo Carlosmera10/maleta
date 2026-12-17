@@ -1,0 +1,19 @@
+name: Prueba de seguridad
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  seguridad:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # para revisar también el historial de git
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-save playwright@1
+      - run: npx playwright install --with-deps chromium
+      - run: node pruebas/seguridad.cjs

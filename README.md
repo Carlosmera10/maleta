@@ -24,4 +24,17 @@ En Chrome (Android): menú ⋮ → *Añadir a pantalla de inicio* / *Instalar ap
 ## Archivos
 - `index.html`, `estilos.css`, `app.js`: la app.
 - `lista.js`: la lista inicial (sacada de Workflowy). Solo se usa la primera vez o al restaurar.
+- `tema.js`: aplica el modo claro u oscuro antes de pintar (va aparte por la política de seguridad).
 - `sw.js`: funcionamiento sin conexión. Si cambias archivos, sube el número de `CACHE`.
+- `pruebas/seguridad.cjs`: prueba automática de seguridad.
+
+## Seguridad
+Todas las apps de carlosmera10.github.io comparten el almacenamiento del navegador, así que esta app se protege también por las demás:
+- **Sin código de terceros**, sin conexiones a internet (solo descarga sus propios archivos) y sin secretos.
+- **Política de seguridad (CSP)** en `index.html`: solo se ejecutan los scripts propios (`script-src 'self'`) y no se puede conectar a ningún dominio. No hay scripts dentro del HTML, así que no hace falta mantener huellas SHA-256: si añades un script, ponlo en un archivo `.js` aparte.
+- **Todo texto se muestra como texto** (`esc()`), y lo leído de `localStorage` o de una copia importada se limpia con `sanear()` (ids seguros, colores válidos, tipos y longitudes máximas; copias de más de 1 MB se rechazan).
+- Solo usa sus claves `equipaje_v1` y `equipaje_ui`; nunca lee ni borra las de otras apps. La copia exportada solo lleva la lista.
+- El service worker solo guarda y sirve archivos de la carpeta `/maleta/`.
+- No se deja mostrar dentro de un marco de otra web.
+
+**Pruebas:** `node pruebas/seguridad.cjs` (Node 18+ y Playwright). También se lanzan solas en GitHub (pestaña *Actions*) con cada cambio.
