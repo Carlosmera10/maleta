@@ -11,6 +11,7 @@ En Chrome (Android): menú ⋮ → *Añadir a pantalla de inicio* / *Instalar ap
 - En ⋯ › Ajustes puedes cambiar a **vista de lista**, donde se desliza → para meter y ← para «no lo llevo».
 - **Ocultar lo que ya está en la maleta** (activado por defecto, en ⋯ › Ajustes): la lista se acorta sola y las categorías completas se recogen abajo.
 - **Cabecera compacta**: al bajar se reduce a una barra fina con el porcentaje.
+- **🔎 Revisión final** (botón bajo el progreso, o menú ⋯): todos los artículos que faltan de **todas** las categorías salen uno a uno en tarjetas a pantalla completa, como el repaso rápido de la despensa. Desliza → si ya está en la maleta, ← si aún falta, o usa los botones (también «No lo llevo»). ↶ deshace el último. Al terminar enseña lo que sigue faltando, agrupado por categoría, y deja repasarlo otra vez.
 - Botones para saltar a la categoría anterior o siguiente.
 - **🔄 Reiniciar** deja todo pendiente (también lo descartado) sin borrar la lista, con opción de deshacer.
 - Menú ⋯ de cada categoría: meter todo, sacar todo, recuperar lo descartado, añadir, renombrar.

@@ -230,3 +230,54 @@ body.editing .c-check{display:none}
 .cele-maleta .btn{width:100%}
 @keyframes balanceo{from{transform:rotate(-8deg)}to{transform:rotate(8deg)}}
 .fiesta i.conf{width:9px;height:14px;border-radius:2px;top:-20px}
+
+/* ---------- 🔎 Revisión final (tarjetas, como el repaso de la despensa) ---------- */
+.rev-btn{display:flex;align-items:center;gap:10px;width:100%;margin-top:10px;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.35);
+  border-radius:14px;padding:8px 12px;text-align:left;color:#fff}
+.rev-btn>span:first-child{font-size:1.4rem}
+.rev-btn>span:nth-child(2){flex:1;display:flex;flex-direction:column;line-height:1.25;min-width:0}
+.rev-btn small{font-size:.78rem;opacity:.9}
+.rev-btn>span:last-child{font-size:1.4rem;opacity:.8}
+body.con-pantalla{overflow:hidden}
+.pantalla{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column;
+  padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.p-cab{display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--head);color:#fff}
+.p-btn{width:42px;height:42px;border-radius:14px;background:rgba(255,255,255,.17);color:#fff;font-size:1.2rem;flex:none}
+.p-btn:disabled{opacity:.35}
+.p-tit{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2;text-align:center}
+.p-tit strong{font-size:1.1rem}
+.p-tit small{font-size:.8rem;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p-barra{height:6px;background:var(--line)}
+.p-barra i{display:block;height:100%;background:var(--done);transition:width .3s}
+.rv-mesa{flex:1;position:relative;margin:18px 18px 6px;min-height:0}
+.rv-card{position:absolute;inset:0;max-width:440px;margin:0 auto;background:var(--panel);border-radius:28px;box-shadow:0 10px 30px rgba(16,60,72,.16);
+  border:3px solid color-mix(in srgb,var(--c) 45%,var(--line));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
+  padding:24px 18px;text-align:center;touch-action:none;user-select:none;-webkit-user-select:none;--si:0;--no:0;overflow:hidden}
+.rv-card::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(90deg,color-mix(in srgb,#dc2626 calc(var(--no)*22%),transparent),transparent 60%),linear-gradient(270deg,color-mix(in srgb,var(--done) calc(var(--si)*26%),transparent),transparent 60%)}
+.rv-card.detras{transform:scale(.93) translateY(14px);opacity:.7;filter:saturate(.7)}
+.rv-card.delante{cursor:grab}
+.rv-cat{position:absolute;top:16px;left:16px;right:16px;font-size:.9rem;font-weight:700;color:var(--c)}
+.rv-ico{font-size:6.5rem;line-height:1.05}
+.rv-nombre{font-size:1.8rem;line-height:1.15}
+.rv-card .c-note{font-size:1rem;padding:4px 10px;border-radius:10px;background:var(--nota-bg);color:var(--nota-ink)}
+.sello{position:absolute;top:56px;font-weight:900;font-size:1.4rem;padding:6px 12px;border:4px solid;border-radius:12px;letter-spacing:.04em;pointer-events:none}
+.sello-si{left:18px;color:var(--done);transform:rotate(-14deg);opacity:var(--si)}
+.sello-no{right:18px;color:#dc2626;transform:rotate(14deg);opacity:var(--no)}
+.rv-card.va-si{--si:1}.rv-card.va-no{--no:1}
+.rv-pista{text-align:center;color:var(--muted);font-size:.85rem;margin:6px 0}
+.rv-botones{display:grid;grid-template-columns:1fr .8fr 1fr;gap:10px;padding:4px 16px 16px;max-width:480px;width:100%;margin:0 auto}
+.rv-b{display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 6px;border-radius:20px;font-weight:800;font-size:.95rem;box-shadow:var(--shadow)}
+.rv-b span{font-size:1.6rem}
+.rv-b.si{background:#15803d;color:#fff}
+.rv-b.no{background:#dc2626;color:#fff}
+.rv-b.omit{background:var(--panel);color:var(--muted);font-size:.8rem;border:2px solid var(--line)}
+.rv-fin{flex:1;overflow:auto;display:flex;flex-direction:column;align-items:center;gap:10px;padding:24px 18px;text-align:center;max-width:520px;width:100%;margin:0 auto}
+.rv-fin .gran{font-size:4.5rem;line-height:1}
+.rv-fin h2{margin:0}
+.rv-fin p{margin:0;color:var(--muted)}
+.rv-fin .btn{width:100%;flex:none}
+.rv-faltan{width:100%;display:flex;flex-direction:column;gap:8px;text-align:left}
+.rv-grupo{background:var(--panel);border-left:5px solid var(--c);border-radius:14px;padding:10px 12px;box-shadow:var(--shadow)}
+.rv-grupo div{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.rv-grupo span{background:var(--bg);border-radius:99px;padding:4px 10px;font-size:.88rem}

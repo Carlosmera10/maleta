@@ -141,6 +141,8 @@ function volver() {
   else { vista = null; history.replaceState(null, "", location.pathname); pintar(); }
 }
 window.addEventListener("popstate", e => {
+  if (rv && !(e.state && e.state.rev)) cerrarRevision();
+  if (e.state && e.state.rev) return;
   vista = e.state && e.state.cat && cat(e.state.cat) ? e.state.cat : null;
   if ($("#hoja").open) $("#hoja").close();
   window.scrollTo(0, 0);
@@ -186,6 +188,7 @@ function pintarCabecera() {
         <div class="total-txt"><strong>${t.d} de ${t.n} en la maleta</strong><span>${sub}</span></div>
         <button class="reset-btn" data-a="reiniciar">🔄 Reiniciar</button>
       </div>
+      ${t.falta && !editando ? `<button class="rev-btn grande" data-a="revision"><span>🔎</span><span><strong>Revisión final</strong><small>Repasa en tarjetas los ${t.falta} que faltan de todas las categorías</small></span><span>›</span></button>` : ""}
       <div class="mini-bar solo-mini"><i style="width:${pct}%"></i></div>
       ${banner}`;
   } else {
@@ -338,6 +341,7 @@ $("#top").addEventListener("click", e => {
     case "volver": volver(); break;
     case "catMenu": menuCategoria(cat(vista)); break;
     case "reiniciar": reiniciar(); break;
+    case "revision": empezarRevision(); break;
   }
 });
 
@@ -686,6 +690,7 @@ function ajustes() {
 function menuGeneral() {
   abrir(`<h2>🧳 Opciones</h2>
     <div class="menu-list">
+      <button type="button" data-m="revision"><span>🔎</span>Revisión final (todo lo que falta)</button>
       <button type="button" data-m="ajustes"><span>⚙️</span>Ajustes</button>
       <button type="button" data-m="nuevaCat"><span>➕</span>Nueva categoría</button>
       <button type="button" data-m="editarCats"><span>✏️</span>Cambiar, ordenar o borrar categorías</button>
@@ -697,6 +702,7 @@ function menuGeneral() {
       const m = b.dataset.m;
       if (m === "nuevaCat") return editarCategoria(null);
       if (m === "ajustes") return ajustes();
+      if (m === "revision") { cerrar(); return empezarRevision(); }
       cerrar();
       if (m === "editarCats") { if (vista) volver(); editando = true; pintar(); toast("Toca una categoría para cambiarla"); }
       if (m === "original") confirmar("♻️ Restaurar la lista original", "Se perderán los artículos y categorías que hayas añadido o cambiado.", "Restaurar", () => {
@@ -736,6 +742,151 @@ $("#fileImport").addEventListener("change", async e => {
       guardarDeshacer(); datos = d; guardar(); vista = null; pintar(); toast("Copia cargada", true);
     }, false);
   } catch { toast("Ese archivo no es una copia de la maleta"); }
+});
+
+// ---------- 🔎 Revisión final: tarjetas de todo lo que falta (como el repaso de la despensa) ----------
+// Desliza → «lo he metido», ← «aún no» (sigue faltando). Botón 🚫 para «esta vez no lo llevo».
+let rv = null;   // { ids: [[idCategoría, idArtículo]], i, hist, antesLista }
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+function ordenCategoria(c) {
+  const sueltos = c.items.filter(i => !i.grupo || !c.grupos.some(g => g.id === i.grupo));
+  return sueltos.concat(c.grupos.flatMap(g => c.items.filter(i => i.grupo === g.id)));
+}
+function pendientes() {
+  return datos.categorias.flatMap(c => ordenCategoria(c).filter(i => !i.dentro && !i.omitido).map(i => [c.id, i.id]));
+}
+function buscarItem([cid, iid]) { const c = cat(cid); return c ? [c, c.items.find(i => i.id === iid)] : [null, null]; }
+function empezarRevision(ids) {
+  ids = ids || pendientes();
+  if (!ids.length) return toast("🎉 No falta nada: todo está en la maleta");
+  if (hoja.open) hoja.close();
+  const yaAbierta = !!rv;
+  rv = { ids, i: 0, hist: [], antesLista: todoDentro() };
+  if (!yaAbierta) {
+    history.pushState({ rev: true, cat: vista }, "", location.hash || location.pathname);
+    $("#revision").hidden = false;
+    document.body.classList.add("con-pantalla");
+  }
+  pintarRevision();
+}
+function cerrarRevision() {
+  rv = null;
+  $("#revision").hidden = true; $("#revision").innerHTML = "";
+  document.body.classList.remove("con-pantalla");
+  pintar();
+}
+const salirRevision = () => { if (history.state && history.state.rev) history.back(); else cerrarRevision(); };
+function tarjetaRevision([c, it], clase) {
+  const g = it.grupo && c.grupos.find(x => x.id === it.grupo);
+  return `<div class="rv-card ${clase}" style="--c:${esc(c.color)}">
+    <span class="sello sello-si">METIDO ✓</span><span class="sello sello-no">FALTA ✗</span>
+    <span class="rv-cat">${esc(c.icono + " " + c.nombre)}${g ? ` › ${esc((g.icono || "📁") + " " + g.nombre)}` : ""}</span>
+    <span class="rv-ico">${esc(it.icono || "📦")}</span>
+    <strong class="rv-nombre">${esc(it.nombre)}${it.importante ? " ⭐" : ""}</strong>
+    ${it.nota ? `<span class="c-note">📝 ${esc(it.nota)}</span>` : ""}
+  </div>`;
+}
+function pintarRevision() {
+  const el = $("#revision");
+  // Salta lo que ya no existe o ya no falta (p. ej. si se ha borrado mientras tanto)
+  while (rv.i < rv.ids.length) { const [c, it] = buscarItem(rv.ids[rv.i]); if (c && it) break; rv.ids.splice(rv.i, 1); }
+  const total = rv.ids.length, i = rv.i;
+  const cab = `<div class="p-cab">
+      <button class="p-btn" data-r="salir" aria-label="Cerrar">✕</button>
+      <div class="p-tit"><strong>🔎 Revisión final</strong><small>Todas las categorías · ${i >= total ? `${total} revisados` : `${i + 1} de ${total}`}</small></div>
+      <button class="p-btn" data-r="atras" ${rv.hist.length ? "" : "disabled"} aria-label="Deshacer el último">↶</button>
+    </div>
+    <div class="p-barra"><i style="width:${total ? i / total * 100 : 100}%"></i></div>`;
+  if (i >= total) {
+    const k = rv.hist.reduce((a, h) => (a[h.accion] = (a[h.accion] || 0) + 1, a), {});
+    const faltan = pendientes();
+    const porCat = datos.categorias.map(c => [c, faltan.filter(x => x[0] === c.id).map(x => buscarItem(x)[1])]).filter(x => x[1].length);
+    el.innerHTML = cab + `<div class="rv-fin">
+      <span class="gran">${faltan.length ? "📝" : "🎉"}</span><h2>${faltan.length ? "¡Revisión terminada!" : "¡Maleta lista!"}</h2>
+      <p>${plural(k.metido || 0, "metido", "metidos")} · ${plural(k.falta || 0, "sigue faltando", "siguen faltando")}${k.omitir ? ` · ${plural(k.omitir, "no lo llevas", "no los llevas")}` : ""}</p>
+      ${faltan.length ? `<p>Todavía faltan <b>${faltan.length}</b>:</p>
+        <div class="rv-faltan">${porCat.map(([c, its]) => `<div class="rv-grupo" style="--c:${esc(c.color)}"><strong>${esc(c.icono + " " + c.nombre)}</strong>
+          <div>${its.map(it => { const g = it.grupo && c.grupos.find(x => x.id === it.grupo);
+            return `<span>${esc((it.icono || "📦") + " " + (g ? g.nombre + " › " : "") + it.nombre)}</span>`; }).join("")}</div></div>`).join("")}</div>
+        <button class="btn pri" data-r="otra">🔁 Repasar otra vez los ${faltan.length} que faltan</button>` : ""}
+      <button class="btn${faltan.length ? "" : " pri"}" data-r="salir">Volver a la maleta</button></div>`;
+    return;
+  }
+  const act = buscarItem(rv.ids[i]), sig = rv.ids[i + 1] && buscarItem(rv.ids[i + 1]);
+  el.innerHTML = cab + `<div class="rv-mesa">${sig && sig[1] ? tarjetaRevision(sig, "detras") : ""}${tarjetaRevision(act, "delante")}</div>
+    <p class="rv-pista">Desliza → si ya está en la maleta · ← si aún falta</p>
+    <div class="rv-botones">
+      <button class="rv-b no" data-r="falta"><span>✗</span>Falta</button>
+      <button class="rv-b omit" data-r="omitir"><span>🚫</span>No lo llevo</button>
+      <button class="rv-b si" data-r="metido"><span>✓</span>Metido</button>
+    </div>`;
+}
+function decidirRevision(accion, carta) {
+  const [c, it] = buscarItem(rv.ids[rv.i]); if (!it) return pintarRevision();
+  rv.hist.push({ ref: rv.ids[rv.i], accion, antes: { dentro: it.dentro, omitido: it.omitido } });
+  if (accion === "metido") { it.dentro = true; it.omitido = false; }
+  else if (accion === "omitir") { it.omitido = true; it.dentro = false; }
+  guardar();
+  if (navigator.vibrate) navigator.vibrate(accion === "metido" ? 15 : [10, 30, 10]);
+  const el = carta || $("#revision .rv-card.delante");
+  if (el) {
+    el.style.transition = "transform .25s ease-in, opacity .25s";
+    el.style.transform = accion === "metido" ? "translateX(130%) rotate(18deg)" : accion === "falta" ? "translateX(-130%) rotate(-18deg)" : "translateY(-120%) scale(.8)";
+    el.style.opacity = "0";
+    if (accion !== "omitir") el.classList.add(accion === "metido" ? "va-si" : "va-no");
+  }
+  rv.i++;
+  setTimeout(() => {
+    if (!rv) return;
+    pintarRevision();
+    if (rv.i >= rv.ids.length && !rv.antesLista && todoDentro()) { rv.antesLista = true; fiesta(); }
+  }, 200);
+}
+$("#revision").addEventListener("click", e => {
+  const b = e.target.closest("[data-r]"); if (!b || b.disabled || !rv) return;
+  const r = b.dataset.r;
+  if (r === "salir") return salirRevision();
+  if (r === "otra") return empezarRevision();
+  if (r === "atras") {
+    const h = rv.hist.pop(); if (!h) return;
+    const [, it] = buscarItem(h.ref); if (it) Object.assign(it, h.antes);
+    guardar(); rv.i = rv.ids.indexOf(h.ref); if (rv.i < 0) rv.i = 0; pintarRevision(); return;
+  }
+  decidirRevision(r);
+});
+// Arrastrar la tarjeta
+let arr = null;
+$("#revision").addEventListener("pointerdown", e => {
+  if (!rv) return;
+  const c = e.target.closest(".rv-card.delante"); if (!c) return;
+  arr = { c, x: e.clientX, y: e.clientY, dx: 0, t: Date.now() };
+  c.style.transition = "none";
+  try { c.setPointerCapture(e.pointerId); } catch (_) {}
+});
+$("#revision").addEventListener("pointermove", e => {
+  if (!arr) return;
+  arr.dx = e.clientX - arr.x;
+  const dy = (e.clientY - arr.y) * .25;
+  arr.c.style.transform = `translate(${arr.dx}px,${dy}px) rotate(${arr.dx / 18}deg)`;
+  const f = Math.min(1, Math.abs(arr.dx) / 100);
+  arr.c.style.setProperty("--si", arr.dx > 0 ? f : 0);
+  arr.c.style.setProperty("--no", arr.dx < 0 ? f : 0);
+});
+const finArrastre = () => {
+  if (!arr) return;
+  const a = arr; arr = null;
+  const rapido = Math.abs(a.dx) > 40 && Date.now() - a.t < 250;
+  if (Math.abs(a.dx) > 100 || rapido) decidirRevision(a.dx > 0 ? "metido" : "falta", a.c);
+  else { a.c.style.transition = "transform .25s cubic-bezier(.3,1.5,.5,1)"; a.c.style.transform = ""; a.c.style.setProperty("--si", 0); a.c.style.setProperty("--no", 0); }
+};
+$("#revision").addEventListener("pointerup", finArrastre);
+$("#revision").addEventListener("pointercancel", finArrastre);
+document.addEventListener("keydown", e => {
+  if (!rv || hoja.open || rv.i >= rv.ids.length) return;
+  if (e.key === "ArrowRight") decidirRevision("metido");
+  else if (e.key === "ArrowLeft") decidirRevision("falta");
+  else if (e.key === "ArrowUp") decidirRevision("omitir");
+  else if (e.key === "Escape") salirRevision();
 });
 
 // ---------- Avisos ----------
